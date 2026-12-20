@@ -1,0 +1,60 @@
+{
+  "name": "ai-usage-meter",
+  "productName": "AI Usage Meter",
+  "version": "1.0.0",
+  "description": "Tray meter for Claude and ChatGPT usage with warnings near your limits",
+  "author": "Straategem",
+  "license": "MIT",
+  "homepage": "https://github.com/Straategem/ai-usage-meter#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Straategem/ai-usage-meter.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Straategem/ai-usage-meter/issues"
+  },
+  "keywords": [
+    "claude",
+    "chatgpt",
+    "usage",
+    "tray",
+    "electron",
+    "anthropic",
+    "openai",
+    "monitor"
+  ],
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win nsis --x64"
+  },
+  "build": {
+    "appId": "local.aiusage.meter",
+    "productName": "AI Usage Meter",
+    "files": [
+      "main.js",
+      "preload.js",
+      "index.html",
+      "build/icon.png"
+    ],
+    "directories": {
+      "output": "dist"
+    },
+    "win": {
+      "target": "nsis",
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "AI Usage Meter"
+    }
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0"
+  }
+}
