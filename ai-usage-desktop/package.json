@@ -1,17 +1,17 @@
 {
-  "name": "ai-usage-meter",
-  "productName": "AI Usage Meter",
-  "version": "1.3.0",
-  "description": "Tray meter for Claude and ChatGPT usage with warnings near your limits",
+  "name": "wedgetail-ai-usage-tracker",
+  "productName": "Wedgetail AI usage tracker",
+  "version": "1.6.0",
+  "description": "Wedgetail AI usage tracker: a Windows desktop app that shows how much of your Claude, ChatGPT, Copilot and other AI limits you have used",
   "author": "Straategem",
   "license": "MIT",
-  "homepage": "https://github.com/Straategem/ai-usage-meter#readme",
+  "homepage": "https://github.com/Straategem/wedgetail-ai-usage-tracker#readme",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Straategem/ai-usage-meter.git"
+    "url": "git+https://github.com/Straategem/wedgetail-ai-usage-tracker.git"
   },
   "bugs": {
-    "url": "https://github.com/Straategem/ai-usage-meter/issues"
+    "url": "https://github.com/Straategem/wedgetail-ai-usage-tracker/issues"
   },
   "keywords": [
     "claude",
@@ -30,15 +30,19 @@
   },
   "build": {
     "appId": "local.aiusage.meter",
-    "productName": "AI Usage Meter",
+    "productName": "Wedgetail AI usage tracker",
     "files": [
       "main.js",
       "preload.js",
       "limits.js",
       "desktop-pin.js",
+      "glass.js",
+      "glass.css",
+      "app.css",
+      "app.js",
       "index.html",
-      "widget.html",
-      "build/icon.png"
+      "build/icon.png",
+      "logos.js"
     ],
     "directories": {
       "output": "dist"
@@ -53,7 +57,7 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "AI Usage Meter"
+      "shortcutName": "Wedgetail AI usage tracker"
     }
   },
   "devDependencies": {

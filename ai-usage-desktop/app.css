@@ -1,0 +1,47 @@
+:root{color-scheme:light dark}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;color:var(--ink);font:14px/1.4 "DM Sans",system-ui,sans-serif;overflow:hidden;user-select:none}
+#app{max-height:100vh;overflow-y:auto;padding:12px 14px 10px}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--line);background:var(--panel);border-radius:9px;min-height:32px;padding:0 12px;font-weight:600}
+button:hover{background:var(--track)}button.go{background:#7c3aed;border-color:#7c3aed;color:#fff}button.go:hover{background:#6d28d9}
+:focus-visible{outline:2px solid var(--ok);outline-offset:2px}
+a{color:var(--ok)}p{margin:0}
+svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+header{display:flex;align-items:center;gap:8px;app-region:drag;-webkit-app-region:drag}
+.ttl{flex:1;display:grid;line-height:1.2}.ttl b{font-size:18px}.ttl span{font-size:13px;color:var(--mut)}
+nav{display:flex;gap:1px;padding:3px;border-radius:999px;background:var(--panel);border:1px solid var(--line);app-region:no-drag;-webkit-app-region:no-drag}
+nav button{width:28px;height:28px;min-height:0;padding:0;display:grid;place-items:center;border:0;border-radius:50%;background:none}
+nav #bClose:hover{background:#e11d48;color:#fff}
+nav button[aria-pressed=true]{background:#7c3aed;color:#fff}
+nav hr{width:1px;height:14px;margin:7px 2px;border:0;background:var(--line)}
+#tabs{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
+#tabs button{display:flex;align-items:center;gap:6px;min-height:30px;padding:0 10px;border-radius:999px;font-size:13px}
+#tabs button[aria-selected=true]{background:var(--ink);color:light-dark(#fff,#15122b);border-color:var(--ink)}
+#tabs i{width:8px;height:8px;border-radius:50%;background:var(--line)}
+#tabs .add{width:30px;padding:0;justify-content:center}
+.logo{flex:none;display:grid;place-items:center}.logo svg{width:16px;height:16px;stroke:none;fill:currentColor}.app .logo svg{width:22px;height:22px}
+.hero{display:flex;gap:14px;align-items:center;margin-bottom:12px}
+.hero svg{width:84px;height:84px;flex:none;stroke:none}.hero text{font:600 30px "Outfit",sans-serif;fill:currentColor}
+h1{font-size:21px;font-weight:600;line-height:1.15;margin:0 0 3px}.hero p{color:var(--mut);font-size:13px}
+.plan{font:600 13px "DM Sans",sans-serif;color:var(--mut)}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:3px 12px 9px;box-shadow:inset 0 1px 0 light-dark(#ffffffb0,#ffffff1f)}
+.r{padding-top:8px}.r .t{display:flex;justify-content:space-between;gap:8px;font-weight:600}.r .t span:last-child{font-variant-numeric:tabular-nums;font-weight:700}
+.b{position:relative;height:8px;border-radius:4px;background:var(--track);margin:3px 0}
+.b i{display:block;height:100%;border-radius:4px;background:linear-gradient(90deg,var(--lv))}
+.b u{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:var(--ink)}
+.s{display:flex;justify-content:space-between;flex-wrap:wrap;gap:0 8px;font-size:13px;color:var(--mut)}
+.warn .t span:last-child{color:var(--warn)}.crit .t span:last-child{color:var(--crit)}
+.chart{margin-top:12px}.plot{display:grid;grid-template-columns:repeat(14,1fr);gap:4px;height:54px;align-items:end;margin-top:4px}
+.plot i{border-radius:2px 2px 0 0;min-height:1px;background:linear-gradient(0deg,var(--lv)) 0 100%}
+.hint{font-size:13px;color:var(--mut);margin-top:8px}
+.setup h1{margin-bottom:6px}.setup .btns{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+.f{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:9px}
+.f.col{display:grid;gap:4px}
+input,select{background:light-dark(#fff,#2a2548);border:1px solid var(--line);border-radius:8px;padding:6px 8px;user-select:text}
+input[type=number]{width:84px}input[type=password]{width:100%}
+.app{display:flex;align-items:center;gap:10px;padding:6px 0;border-top:1px solid var(--line)}.app:first-child{border:0}
+.app div{flex:1;line-height:1.25}.app div span{display:block;font-size:13px;color:var(--mut)}
+.view-t{font-size:19px;margin:0 0 6px}
+footer{display:flex;justify-content:space-between;gap:10px;margin-top:8px;font-size:13px;color:var(--mut)}#upd{margin-left:auto;white-space:nowrap}
+@media(prefers-reduced-motion:no-preference){.b i{transition:width .5s ease}}
