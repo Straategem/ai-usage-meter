@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'none'">
+<title>AI usage widget</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&family=Source+Serif+4:opsz,wght@8..60,500;8..60,600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#faf9f5f2,#1f1e1df2);--ink:light-dark(#141413,#f0eee6);--mut:light-dark(#5e5d59,#a8a69e);--line:light-dark(#e3dfd3,#3a3936);--ok:light-dark(#c15f3c,#d97757);--warn:light-dark(#9a6a00,#e0b04a);--crit:light-dark(#b3261e,#f26b5b)}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:transparent;overflow:hidden;user-select:none;cursor:default}
+body{color:var(--ink);font:13px/1.4 "DM Sans",system-ui,sans-serif}
+#w{background:var(--bg);border:1px solid var(--line);border-radius:18px;padding:14px 16px 16px;-webkit-app-region:drag}
+header{display:flex;align-items:center;gap:2px;margin-bottom:12px}
+header b{flex:1;font:600 16px/1.2 "Source Serif 4",Georgia,serif}
+button{-webkit-app-region:no-drag;width:30px;height:30px;border:0;border-radius:8px;background:transparent;color:var(--mut);display:grid;place-items:center;cursor:pointer;padding:0}
+button:hover{background:var(--line);color:var(--ink)}
+svg.i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.r{margin-bottom:11px}
+.r div{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.r .n{font-weight:600;font-size:14px}.r .p{font-weight:700;font-size:16px;font-variant-numeric:tabular-nums}
+.r .b{display:block;height:7px;border-radius:4px;background:var(--line);overflow:hidden;margin:4px 0 3px}
+.r .b i{display:block;height:100%;border-radius:4px;background:var(--ok)}
+.r .s,.cap{font-size:12px;color:var(--mut)}
+.r .b{position:relative}.r .b u{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:var(--ink)}.gpt .b i{background:#10a37f}
+.warn .p{color:var(--warn)}.warn .b i{background:var(--warn)}.crit .p{color:var(--crit)}.crit .b i{background:var(--crit)}
+#plot{display:grid;grid-template-columns:repeat(14,1fr);gap:3px;height:38px;align-items:end;margin-top:6px}
+#plot i{background:var(--ok);border-radius:2px 2px 0 0;min-height:1px}
+.cap{display:flex;justify-content:space-between;gap:8px;border-top:1px solid var(--line);padding-top:9px}
+#msg{color:var(--mut);margin:0 0 10px}
+</style>
+</head>
+<body>
+<div id="w">
+  <header><b>AI usage</b>
+    <button id="re" title="Refresh" aria-label="Refresh"><svg class="i" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg></button>
+    <button id="op" title="Open full meter" aria-label="Open full meter"><svg class="i" viewBox="0 0 24 24"><path d="M14 4h6v6"/><path d="M20 4l-8 8"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg></button>
+  </header>
+  <p id="msg">Checking your usage…</p>
+  <div id="rows"></div>
+  <div id="hist" hidden><div class="cap"><span id="today"></span><span id="upd"></span></div><div id="plot" role="img" aria-label="Claude Code tokens, last 14 days"></div></div>
+</div>
+<script type="module">
+const $=id=>document.getElementById(id);let snap=null;
+const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+const until=t=>{const m=Math.max(0,Math.round((t-Date.now())/6e4));return m<60?m+' min':m<1440?Math.floor(m/60)+' h '+m%60+' min':Math.floor(m/1440)+' d '+Math.floor(m%1440/60)+' h'};
+const ago=t=>{const m=Math.round((Date.now()-t)/6e4);return m<1?'just now':m<60?m+' min ago':Math.round(m/60)+' h ago'};
+function draw(){
+  if(snap){
+    $('msg').hidden=!snap.msg;$('msg').textContent=snap.msg||'';
+    $('rows').replaceChildren(...snap.rows.map(r=>{
+      const d=el('div','r '+(r.gpt?'gpt ':'')+r.level),a=el('div'),b=el('span','b'),i=el('i');
+      a.append(el('span','n',r.name),el('span','p',r.value));
+      d.append(a);if(r.pct!=null){i.style.width=Math.min(100,r.pct)+'%';b.append(i);if(r.mins&&r.reset){const u=el('u');u.style.left=Math.max(0,Math.min(1,1-(r.reset-Date.now())/(r.mins*6e4)))*100+'%';b.append(u)}d.append(b)}
+      d.append(el('span','s',r.reset?'resets in '+until(r.reset):r.sub));return d}));
+    const max=Math.max(...snap.days,1);
+    $('hist').hidden=!snap.today;$('today').textContent=snap.today;$('upd').textContent=snap.at?ago(snap.at):'';
+    $('plot').replaceChildren(...snap.days.map(v=>{const i=el('i');i.style.height=v/max*100+'%';return i}));
+  }
+  window.aiu.widgetSize(Math.ceil($('w').getBoundingClientRect().height));
+}
+window.aiu.onSnapshot(s=>{snap=s;draw()});
+$('re').onclick=()=>{$('upd').textContent='refreshing…';window.aiu.refresh()};
+$('op').onclick=()=>window.aiu.show();
+setInterval(draw,30000);document.fonts.ready.then(draw);draw();
+</script>
+</body>
+</html>
