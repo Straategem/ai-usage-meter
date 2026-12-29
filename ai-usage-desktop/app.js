@@ -212,17 +212,17 @@ function facets() {
   document.documentElement.style.setProperty('--field', art(300, 150, f.map(([p, q, r, x], i) => `<g opacity="${i % 2 ? .6 : 1}">${tri([p, q, r], heat(x))}</g>`).join('')));
 }
 facets();
-// The eagle's eye from the website: ten wedges, 10% each, light up from green round to red, and the pupil holds the figure.
+// The eagle's eye from the website: ten wedges, 10% each, light up from green round to red. The middle and the background are clear, so the window shows through.
 function ring(p) {
   const at = (x, r) => { const a = x * 2 * Math.PI - Math.PI / 2; return (60 + r * Math.cos(a)).toFixed(2) + ' ' + (60 + r * Math.sin(a)).toFixed(2); };
   const wedge = (x, y, r, q, more) => `<path d="M${at(x, r)}A${r} ${r} 0 0 1 ${at(y, r)}L${at(y, q)}A${q} ${q} 0 0 0 ${at(x, q)}Z" ${more}/>`;
   const f = Math.min(1, (p || 0) / 100), N = 10; let dim = '', lit = '';
   for (let i = 0; i < N; i++) {
     const x = i / N, y = Math.min(f, (i + 1) / N), c = heat(i / (N - 1) * .95);
-    dim += wedge(x, (i + 1) / N, 55, 35, `fill="${c}" opacity=".24"`);
-    if (y > x) lit += wedge(x, y, 55, 35, `fill="${c}"`) + wedge(x, y, 45, 35, 'fill="#fff" opacity=".2"');
+    dim += wedge(x, (i + 1) / N, 59, 38, `fill="${c}" opacity=".24"`);
+    if (y > x) lit += wedge(x, y, 59, 38, `fill="${c}"`) + wedge(x, y, 48, 38, 'fill="#fff" opacity=".2"');
   }
-  return `<svg viewBox="0 0 120 120" role="img" aria-label="${p == null ? 'No reading' : Math.round(p) + ' percent used'}"><circle cx="60" cy="60" r="60" fill="#1f4f82"/><circle cx="60" cy="60" r="55" fill="#0d2c50"/>${dim}<g>${lit}</g><circle cx="60" cy="60" r="35.5" fill="#101f45"/><circle cx="75" cy="38" r="4.5" fill="#7f7bb0"/><text x="60" y="69" text-anchor="middle">${p == null ? '–' : Math.round(p) + '%'}</text></svg>`;
+  return `<svg viewBox="0 0 120 120" role="img" aria-label="${p == null ? 'No reading' : Math.round(p) + ' percent used'}">${dim}<g>${lit}</g><text x="60" y="69" text-anchor="middle">${p == null ? '–' : Math.round(p) + '%'}</text></svg>`;
 }
 // The hover card for one thing: a small heading, the main figure, pairs of facts and a closing note.
 const tip = (head, main, rows, foot) => `<div class="more"><b>${esc(head)}</b><strong>${esc(main)}</strong>${rows.filter(Boolean).map(([a, b]) => `<span>${esc(a)}</span><span>${esc(b)}</span>`).join('')}${foot ? `<em>${esc(foot)}</em>` : ''}</div>`;
