@@ -1,0 +1,14 @@
+name: Suggest an improvement
+description: An idea, a change, or an AI app to add
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would make Wedgetail better?
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: What would it help you do?

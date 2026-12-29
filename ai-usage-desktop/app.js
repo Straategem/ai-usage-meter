@@ -1,5 +1,6 @@
 // The page: one tab per AI app, an add/remove screen and settings.
 import { LOGOS } from './logos.js';
+import { cost } from './prices.js';
 
 const W = window.aiu, $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -21,7 +22,7 @@ const APPS = {
   oai: { name: 'OpenAI API', by: 'OpenAI API spend', key: 'admin key', every: 5, site: 'platform.openai.com/settings/organization/admin-keys', read: readOpenAI },
 };
 const DEF = { warn: 75, crit: 90, apps: null, openrouter: { key: '', budget: 20 }, ant: { key: '', budget: 50 }, oai: { key: '', budget: 50 } };
-let cfg = structuredClone(DEF), log = { fired: {} }, tokens = null, view = '', lastAt = 0, busy = false, again = 0;
+let cfg = structuredClone(DEF), log = { fired: {}, sick: {}, ok: {} }, tokens = null, view = '', lastAt = 0, busy = false, again = 0;
 const A = Object.fromEntries(Object.keys(APPS).map(k => [k, { at: 0, tried: 0, data: null, err: '', code: '' }]));
 
 // ---------- numbers and dates ----------
@@ -49,34 +50,37 @@ const tooFast = l => { const f = through(l); return f > .1 && l.pct >= 10 && l.p
 const nowAt = l => { const f = through(l); if (f == null) return ''; const m = Math.floor(f * l.mins), n = Math.round(l.mins / 1440); return 'Now: ' + (l.mins <= 1440 ? hm(m) + ' of ' + hm(l.mins) : 'day ' + Math.min(n, Math.floor(m / 1440) + 1) + ' of ' + n); };
 
 // ---------- saved settings ----------
-const DIR = '~/.ai-usage-widget';
-const load = async (name, fb) => { try { return JSON.parse(await W.read(DIR + '/' + name)); } catch { return fb; } };
-const save = async (name, o) => { try { await W.mkdir(DIR); await W.write(DIR + '/' + name, JSON.stringify(o, null, 1)); } catch (e) { note('Could not save: ' + e.message); } };
+const load = async (name, fb) => { try { return await W.load(name) ?? fb; } catch { return fb; } };
+const save = async (name, o) => { try { await W.save(name, o); } catch (e) { note('Could not save: ' + clean(e)); } };
+// cfg[app].key only says whether there is a key: the key itself stays with the main process, encrypted.
+const saveConfig = () => save('config', Object.fromEntries(Object.entries(cfg).map(([k, v]) => { if (v && typeof v === 'object' && 'key' in v) { const { key, ...rest } = v; return [k, rest]; } return [k, v]; })));
+const clean = e => e.message.replace(/^Error invoking.*?Error: /, '');
 const note = t => { $('note').textContent = t; fit(); };
 
 async function loadConfig() {
-  const c = await load('config.json', null);
+  const c = await load('config', null), has = await W.keys();
   for (const k in c || {}) cfg[k] = c[k] && typeof c[k] === 'object' && !Array.isArray(c[k]) ? { ...DEF[k], ...c[k] } : c[k];
+  for (const k in has) cfg[k].key = has[k];
   if (Array.isArray(cfg.apps)) { cfg.apps = cfg.apps.filter(k => APPS[k]); return; }
   if (c) { // from a version before apps could be added and removed
-    cfg.apps = [c.plan?.on !== false && 'claude', c.gptplan?.on !== false && 'chatgpt', c.ant?.on && c.ant.key && 'ant', c.oai?.on && c.oai.key && 'oai'].filter(Boolean);
+    cfg.apps = [c.plan?.on !== false && 'claude', c.gptplan?.on !== false && 'chatgpt', c.ant?.on && has.ant && 'ant', c.oai?.on && has.oai && 'oai'].filter(Boolean);
   } else { // first run: start with whatever is installed
     const found = await W.found().catch(() => ({}));
     cfg.apps = Object.keys(found).filter(k => found[k] && APPS[k]);
   }
-  await save('config.json', cfg);
+  await saveConfig();
 }
 
 // ---------- reading ----------
-async function getJSON(url, headers) {
-  const j = await W.json(url, headers);
+async function getJSON(k, query) {
+  const j = await W.api(k, query);
   if (j?.error) throw new Error(j.error.message || j.error.type || (typeof j.error === 'string' ? j.error : 'The API refused'));
   return j;
 }
-async function pages(base, headers, each) {
+async function pages(k, base, each) {
   let url = base; const ev = [];
   for (let i = 0; i < 4 && url; i++) {
-    const j = await getJSON(url, headers);
+    const j = await getJSON(k, url);
     for (const b of j.data || []) ev.push(each(b));
     url = j.has_more && j.next_page ? base + '&page=' + encodeURIComponent(j.next_page) : null;
   }
@@ -88,16 +92,16 @@ function monthSpend(k, ev) {
   return { days: daily(ev), limits: [{ id: k, name: APPS[k].name, label: 'This month', pct: budget > 0 ? used / budget * 100 : 0, reset: monthStart(1), mins: (monthStart(1) - monthStart()) / 6e4, text: usd(used) + ' of your ' + usd(budget) + ' budget' }] };
 }
 const since = () => Math.min(monthStart(), Date.now() - 14 * DAY);
-async function readAnthropic(key) {
-  const base = `https://api.anthropic.com/v1/organizations/cost_report?starting_at=${encodeURIComponent(new Date(since()).toISOString().slice(0, 10) + 'T00:00:00Z')}&bucket_width=1d&limit=31`;
-  return monthSpend('ant', await pages(base, ['x-api-key: ' + key, 'anthropic-version: 2023-06-01'], b => [Date.parse(b.starting_at) + 12 * H, (b.results || []).reduce((s, r) => s + (parseFloat(r.amount) || 0), 0) / 100]));
+async function readAnthropic() {
+  const base = `starting_at=${encodeURIComponent(new Date(since()).toISOString().slice(0, 10) + 'T00:00:00Z')}&bucket_width=1d&limit=31`;
+  return monthSpend('ant', await pages('ant', base, b => [Date.parse(b.starting_at) + 12 * H, (b.results || []).reduce((s, r) => s + (parseFloat(r.amount) || 0), 0) / 100]));
 }
-async function readOpenAI(key) {
-  const base = `https://api.openai.com/v1/organization/costs?start_time=${Math.floor(since() / 1000)}&bucket_width=1d&limit=31`;
-  return monthSpend('oai', await pages(base, ['Authorization: Bearer ' + key], b => [b.start_time * 1000 + 12 * H, (b.results || []).reduce((s, r) => s + (Number(r.amount?.value) || 0), 0)]));
+async function readOpenAI() {
+  const base = `start_time=${Math.floor(since() / 1000)}&bucket_width=1d&limit=31`;
+  return monthSpend('oai', await pages('oai', base, b => [b.start_time * 1000 + 12 * H, (b.results || []).reduce((s, r) => s + (Number(r.amount?.value) || 0), 0)]));
 }
-async function readOpenRouter(key) {
-  const d = (await getJSON('https://openrouter.ai/api/v1/key', ['Authorization: Bearer ' + key])).data;
+async function readOpenRouter() {
+  const d = (await getJSON('openrouter')).data;
   if (!d || !Number.isFinite(d.usage_monthly)) throw new Error('OpenRouter sent something unexpected');
   const out = [], budget = cfg.openrouter.budget;
   if (d.limit > 0 && Number.isFinite(d.limit_remaining)) out.push({ id: 'or_key', name: 'OpenRouter key limit', label: 'Key limit', pct: (d.limit - d.limit_remaining) / d.limit * 100, text: usd(d.limit - d.limit_remaining) + ' of ' + usd(d.limit) + (d.limit_reset ? ', resets ' + d.limit_reset : '') });
@@ -105,29 +109,73 @@ async function readOpenRouter(key) {
   return { limits: out };
 }
 
-// Claude Code tokens per day, from its logs on this computer. Cached re-reads are left out.
-const logCache = new Map();
+// Claude Code tokens and what they would cost, from its logs on this computer. Cached re-reads cost little,
+// so they count towards the cost but not the tokens.
+const perSession = new Map(); // session id: { model, effort, at, ev: [[time, tokens]] }, recent use only
+const perDay = {}; // day: { out, read, cost, models, hours, ids, blank }, for the chart's details
 async function readTokens() {
-  const cut = Date.now() - 15 * DAY, byId = new Map();
-  for (const [f, m] of await W.logs(cut)) {
-    let c = logCache.get(f);
-    if (!c || c.m !== m) {
-      let txt; try { txt = await W.read(f); } catch { continue; }
-      const ev = [];
-      for (const line of txt.split('\n')) {
-        if (!line.includes('"usage"')) continue;
-        let o; try { o = JSON.parse(line); } catch { continue; }
-        const u = o.message?.usage, t = Date.parse(o.timestamp);
-        if (u && t > cut) ev.push([o.message.id || o.uuid || t + f, t, (u.input_tokens || 0) + (u.output_tokens || 0) + (u.cache_creation_input_tokens || 0)]);
-      }
-      c = { m, ev }; logCache.set(f, c);
-    }
-    for (const e of c.ev) byId.set(e[0], [e[1], e[2]]);
+  const all = await W.usage(Date.now() - 15 * DAY), days = [];
+  perSession.clear();
+  for (const k in perDay) delete perDay[k];
+  for (const e of all) {
+    const n = e.in + e.out + e.w5 + e.w1, real = /^claude-/.test(e.model), m = modelName(e.model), h = new Date(e.t).getHours();
+    const d = perDay[dkey(e.t)] ||= { out: 0, read: 0, cost: 0, models: {}, hours: {}, ids: new Set(), blank: new Set() };
+    days.push([e.t, n]); d.out += e.out; d.read += e.read; if (e.ses) d.ids.add(e.ses);
+    if (real) { d.models[m] = (d.models[m] || 0) + n; const c = cost(e); if (c == null) d.blank.add(m); else d.cost += c; }
+    d.hours[h] = (d.hours[h] || 0) + n;
+    if (!e.ses || e.t < Date.now() - 6 * H) continue;
+    const s = perSession.get(e.ses) || { at: 0, ev: [] };
+    s.ev.push([e.t, n]);
+    if (e.t >= s.at && real) Object.assign(s, { at: e.t, model: e.model, effort: e.effort });
+    perSession.set(e.ses, s);
   }
-  tokens = daily(byId.values());
+  tokens = daily(days);
+}
+const usd2 = v => 'US$' + (v >= 100 ? Math.round(v).toLocaleString('en-US') : v.toFixed(2));
+function costCard() {
+  const days = n => [...Array(n)].map((_, i) => perDay[dkey(Date.now() - i * DAY)]).filter(Boolean), sum = n => days(n).reduce((a, d) => a + d.cost, 0);
+  const blank = [...new Set(days(14).flatMap(d => [...d.blank]))];
+  if (!days(14).length) return '';
+  return `<div class="card cost" title="What this Claude Code use would cost at Anthropic's published API prices. An estimate in US dollars, not your bill."><div class="t"><span>Real-world cost</span><span>at API prices</span></div>
+    <div class="c">${[['today', 1], ['7 days', 7], ['14 days', 14]].map(([t, n]) => `<span><b>${usd2(sum(n))}</b> ${t}</span>`).join('')}</div>${blank.length ? `<div class="s">Leaves out ${esc(blank.join(', '))}: no price known yet.</div>` : ''}</div>`;
 }
 
+// ---------- Claude sessions open on this computer ----------
+let sessions = [];
+const working = () => sessions.filter(s => s.status === 'busy');
+const modelName = m => m ? cap(m.replace(/^claude-/, '').replace(/-\d{8}$/, '').replace(/-(\d+)-(\d+)$/, ' $1.$2').replace(/-/g, ' ')) : '';
+function sessionList() {
+  const on = working(), wait = sessions.filter(s => s.status === 'waiting'), idle = sessions.length - on.length - wait.length;
+  const start = (limitsOf('claude').find(l => l.id === 'pl5h')?.reset || Date.now()) - 5 * H, sum = (s, from) => s.ev.reduce((a, [t, n]) => t >= from ? a + n : a, 0);
+  const line = (s, state, cls) => {
+    const u = perSession.get(s.id), rate = u && cls ? sum(u, Date.now() - 5 * 6e4) / 5 : 0;
+    const what = u ? [modelName(u.model), u.effort && u.effort + ' effort'].filter(Boolean).join(', ') : '';
+    const much = u ? tok(sum(u, start)) + ' tokens' + (rate >= 1 ? ', ' + tok(Math.round(rate)) + '/min' : '') : '';
+    return `<div class="ses ${cls}"><div class="t"><i></i><span title="${esc(s.name)}">${esc(s.name)}</span><b>${state}</b></div>${what || much ? `<div class="s"><span>${esc(what)}</span><span title="Since this 5-hour session began. Per minute is the last 5 minutes.">${much}</span></div>` : ''}</div>`;
+  };
+  const rows = [...on.map(s => line(s, 'Working', 'on')), ...wait.map(s => line(s, 'Waiting for you', ''))], more = rows.length - 4;
+  const rest = [more > 0 && more + ' more active', idle && `${idle} open but idle`].filter(Boolean).join(', ');
+  return `<div class="card runs">${rows.slice(0, 4).join('')}${rest || !rows.length ? `<div class="s idle"><span>${rows.length ? cap(rest) : 'Nothing running' + (rest ? ', ' + rest : '')}</span></div>` : ''}</div>`;
+}
+// Which of Claude's bars are being used now. A limit for one model only counts while that model runs.
+const inUse = l => working().length > 0 && (l.id === 'pl5h' || l.id === 'plwk' || (/^pl_/.test(l.id) && working().some(s => { const m = modelName(perSession.get(s.id)?.model).split(' ')[0]; return m && l.label.includes(m); })));
+// Keeps every pulse in step, and unbroken when the page is redrawn.
+const beat = () => `animation-delay:-${Date.now() % 2800}ms`;
+
 const live = k => { const a = A[k], app = APPS[k]; return a.data && !['signedout', 'missing', 'nokey'].includes(a.code) && (app.manual ? !a.code : Date.now() - a.at < ((app.every || 1) + 5) * 60e3); };
+// Claude's service sometimes leaves a one-model limit out of a reply for a few minutes.
+// The last reading fills the gap for up to half an hour, and says how old it is.
+const seen = new Map();
+function fillGaps(limits) {
+  const now = Date.now();
+  for (const l of limits) if (/^pl_/.test(l.id)) seen.set(l.id, { l: { ...l }, at: now });
+  for (const [id, { l, at }] of seen) {
+    if (limits.some(x => x.id === id)) continue;
+    if (now - at > 30 * 6e4 || (l.reset && l.reset <= now)) { seen.delete(id); continue; }
+    const i = limits.findIndex(x => x.id === 'plspend');
+    limits.splice(i < 0 ? limits.length : i, 0, { ...l, detail: now - at < 2 * 6e4 ? l.detail : 'Read ' + ago(at) });
+  }
+}
 async function readApp(k, force) {
   const a = A[k], app = APPS[k];
   if (!force && (app.manual || Date.now() - a.tried < (app.every ? app.every * 60e3 - 10e3 : 20e3))) return;
@@ -135,9 +183,9 @@ async function readApp(k, force) {
   let r;
   if (app.key) {
     if (!cfg[k].key) r = { error: 'No key yet', code: 'nokey' };
-    else try { r = await app.read(cfg[k].key); } catch (e) { r = { error: e.message.replace(/^Error invoking.*?Error: /, ''), code: 'failed' }; }
+    else try { r = await app.read(); } catch (e) { r = { error: clean(e), code: 'failed' }; }
   } else r = await W.limits(k).catch(e => ({ error: e.message, code: 'failed' }));
-  if (r.error) { a.err = r.error; a.code = r.code || 'failed'; } else { a.data = r; a.at = Date.now(); a.err = a.code = ''; }
+  if (r.error) { a.err = r.error; a.code = r.code || 'failed'; a.badAt ||= Date.now(); a.bad = (a.bad || 0) + 1; } else { if (k === 'claude') fillGaps(r.limits); a.data = r; a.at = Date.now(); a.err = a.code = ''; a.badAt = a.bad = 0; }
 }
 async function refresh(force) {
   if (busy) { again = Math.max(again, force ? 2 : 1); return; }
@@ -147,7 +195,7 @@ async function refresh(force) {
     cfg.apps.includes('claude') && readTokens().catch(() => {}).then(render),
   ]);
   busy = false; lastAt = Date.now();
-  render(); alerts(); tray();
+  render(); alerts(); health(); tray();
   if (again) { const f = again === 2; again = 0; refresh(f); }
 }
 
@@ -160,23 +208,40 @@ function ring(p) {
   const f = Math.min(1, (p || 0) / 100), n = Math.max(1, Math.ceil(f * 90));
   let arc = f > 0 ? dot(0) : ''; // short pieces, since SVG has no gradient that follows a circle
   if (f > 0) { for (let i = 0; i < n; i++) arc += `<path d="M${at(i / n * f)}A50 50 0 0 1 ${at(Math.min(f, (i + 1.3) / n * f))}" fill="none" stroke="${heat((i + .5) / n * f)}" stroke-width="14"/>`; arc += dot(f); }
-  return `<svg viewBox="0 0 120 120" role="img" aria-label="${p == null ? 'No reading' : Math.round(p) + ' percent used'}"><circle cx="60" cy="60" r="50" fill="none" stroke="var(--track)" stroke-width="14"/>${arc}<text x="60" y="70" text-anchor="middle">${p == null ? '–' : Math.round(p) + '%'}</text></svg>`;
+  return `<svg viewBox="0 0 120 120" role="img" aria-label="${p == null ? 'No reading' : Math.round(p) + ' percent used'}"><circle cx="60" cy="60" r="50" fill="none" stroke="var(--track)" stroke-width="14"/><g>${arc}</g><text x="60" y="70" text-anchor="middle">${p == null ? '–' : Math.round(p) + '%'}</text></svg>`;
 }
 const full = p => Math.max(1, Math.min(100, p));
 function row(l) {
   const f = through(l), left = l.text || (l.reset ? resetsAt(l.reset) : l.pct ? '' : 'Not started'), right = l.text && l.reset ? resetsAt(l.reset) : nowAt(l);
   return `<div class="r ${lvl(l.pct)}"><div class="t"><span>${esc(l.label)}</span><span>${Math.round(l.pct)}%</span></div>
-    <div class="b"><i style="width:${Math.min(100, l.pct)}%;background-size:${1e4 / full(l.pct)}% 100%"></i>${f != null ? `<u style="left:${f * 100}%"></u>` : ''}</div>
+    <div class="b"><i${inUse(l) ? ' class="pulse"' : ''} style="${beat()};width:${Math.min(100, l.pct)}%;background-size:${1e4 / full(l.pct)}% 100%"></i>${f != null ? `<u style="left:${f * 100}%"></u>` : ''}</div>
     <div class="s"><span>${esc(left)}</span><span>${esc(right)}</span></div>${l.detail ? `<div class="s">${esc(l.detail)}</div>` : ''}</div>`;
 }
+// What one day's bar shows when the mouse is over it.
+function dayTip(t, x, f, unit, mean) {
+  const d = unit && perDay[dkey(t)], most = o => Object.entries(o).sort((a, b) => b[1] - a[1]), rows = [];
+  if (x && d) {
+    const m = most(d.models), rest = m.slice(3).reduce((a, e) => a + e[1], 0);
+    rows.push(...m.slice(0, 3).map(([k, n]) => [k, f(n)]), rest && ['Other models', f(rest)], ['Written by Claude', f(d.out)], ['From cache', f(d.read)], ['Cost at API prices', usd2(d.cost)], ['Sessions', d.ids.size]);
+    const h = +most(d.hours)[0][0], hr = n => new Date(2026, 0, 1, n).toLocaleTimeString('en-US', { hour: 'numeric' });
+    rows.push(['Busiest hour', hr(h) + ' to ' + hr(h + 1)]);
+  }
+  if (x && mean) { const r = x / mean; rows.push(['Against average', r >= 1.95 ? r.toFixed(1) + ' times' : Math.abs(r - 1) < .05 ? 'about the same' : Math.round(Math.abs(r - 1) * 100) + '% ' + (r > 1 ? 'more' : 'less')]); }
+  return `<b>${wkday(t)}, ${date(t)}</b><strong>${x ? f(x) + unit : 'Nothing used'}</strong>${rows.filter(Boolean).map(([a, b]) => `<span>${esc(a)}</span><span>${esc(b)}</span>`).join('')}`;
+}
+let hot = -1; // the bar under the mouse, kept through a redraw
+const setHot = i => { if (i === hot) return; hot = i; document.querySelectorAll('.day').forEach((d, n) => d.classList.toggle('hot', n === i)); };
+$('view').addEventListener('mousemove', e => { const d = e.target.closest('.day'); setHot(d ? [...d.parentNode.children].indexOf(d) : -1); });
+$('view').addEventListener('mouseleave', () => setHot(-1));
 function chart(days, f, unit) {
   const v = [...Array(14)].map((_, i) => days[dkey(Date.now() - (13 - i) * DAY)] || 0), max = Math.max(...v, 0);
   if (!max) return '';
+  const used = v.filter(Boolean), mean = used.length > 1 ? used.reduce((a, b) => a + b) / used.length : 0; // days with any use
   return `<div class="chart"><div class="s"><span>${f(v[13])}${unit} today</span><span>14 days, peak ${f(max)}</span></div>
-    <div class="plot" role="img" aria-label="Daily use, last 14 days, peak ${f(max)}">${v.map((x, i) => `<i style="height:${x / max * 100}%;background-size:100% ${x ? max / x * 100 : 1e5}%" title="${date(Date.now() - (13 - i) * DAY)}: ${f(x)}"></i>`).join('')}</div></div>`;
+    <div class="plot" role="img" aria-label="Daily use, last 14 days, peak ${f(max)}">${v.map((x, i) => `<div class="day${i === hot ? ' hot' : ''}"><i style="height:${x / max * 100}%;background-size:100% ${x ? max / x * 100 : 1e5}%"></i><div class="tip" style="left:clamp(0px,${(i + .5) / 14 * 100}% - 115px,100% - 230px)">${dayTip(Date.now() - (13 - i) * DAY, x, f, unit, mean)}</div></div>`).join('')}</div></div>`;
 }
 const HINT = {
-  claude: `Duet credit, holiday usage and limit resets are only on <a href="https://claude.ai/settings/usage" target="_blank">Claude's usage page</a>.`,
+  claude: `Cost is an estimate, not your bill. Duet credit, holiday usage and limit resets are only on <a href="https://claude.ai/settings/usage" target="_blank">Claude's usage page</a>.`,
   gemini: () => `Read ${ago(A.gemini.at)}. Gemini is only checked when you open this tab or press refresh, because Google hasn't clearly allowed background checks.`,
   chatgpt: plan => /plus|pro|business/i.test(plan) ? '' : `This is your Codex allowance, the only usage OpenAI reports to other apps. On ${esc(cap(plan) || 'this')} plans it may not include ordinary chats: see Settings, then Usage in <a href="https://chatgpt.com/" target="_blank">ChatGPT</a>.`,
 };
@@ -189,8 +254,9 @@ function appView(k) {
   const say = l !== 'ok' ? `${w.label}: ${Math.max(0, Math.round(100 - w.pct))}% left${w.reset ? ', resets in ' + until(w.reset) : ''}.`
     : fast ? `At this pace ${fast.label.toLowerCase()} runs out before it resets.` : main ? `You should reach ${whichReset(main)} reset with room to spare.` : w?.pct ? 'Plenty left.' : 'Nothing used yet.';
   const hint = typeof HINT[k] === 'function' ? HINT[k](plan) : HINT[k];
-  return `<div class="hero">${ring(w?.pct)}<div>${plan ? `<span class="plan">${esc(cap(plan))} plan</span>` : ''}<h1>${head}</h1><p>${esc(say)}</p></div></div>
+  return `<div class="hero${k === 'claude' && w && inUse(w) ? ' pulse' : ''}" style="--d:-${Date.now() % 2800}ms">${ring(w?.pct)}<div>${plan ? `<span class="plan">${esc(cap(plan))} plan</span>` : ''}<h1>${head}</h1><p>${esc(say)}</p></div></div>
     <div class="card">${limits.map(row).join('')}</div>
+    ${k === 'claude' ? sessionList() + costCard() : ''}
     ${k === 'claude' && tokens ? chart(tokens, tok, ' tokens') : a.data.days ? chart(a.data.days, usd, '') : ''}
     ${hint ? `<p class="hint">${hint}</p>` : ''}${app.key ? `<p class="hint"><button data-key="${k}">Change key or budget</button></p>` : ''}`;
 }
@@ -205,7 +271,7 @@ function setup(k) {
     : [`Can't read ${app.name}`, esc(a.err) + '. It tries again every minute.', app.key ? `<button data-key="${k}">Change key or budget</button>` : ''];
   return `<div class="setup"><h1>${h}</h1><p>${p}</p><div class="btns">${b}<button data-remove="${k}">Remove ${app.name}</button></div></div>`;
 }
-const keyForm = k => `<form class="setup" data-form="${k}"><h1>${cfg[k].key ? APPS[k].name : 'Connect ' + APPS[k].name}</h1><p>Create an ${esc(APPS[k].key)} at <a href="https://${APPS[k].site}" target="_blank">${APPS[k].site.split('/')[0]}</a>. It stays in a file on this computer and is only sent to ${k === 'ant' ? 'Anthropic' : k === 'oai' ? 'OpenAI' : 'OpenRouter'}.</p>
+const keyForm = k => `<form class="setup" data-form="${k}"><h1>${cfg[k].key ? APPS[k].name : 'Connect ' + APPS[k].name}</h1><p>Create an ${esc(APPS[k].key)} at <a href="https://${APPS[k].site}" target="_blank">${APPS[k].site.split('/')[0]}</a>. It is encrypted on this computer and only sent to ${k === 'ant' ? 'Anthropic' : k === 'oai' ? 'OpenAI' : 'OpenRouter'}.</p>
   <div class="f col"><label for="key">Key</label><input id="key" type="password" autocomplete="off" spellcheck="false" placeholder="${cfg[k].key ? 'Saved. Paste a new one to replace it' : 'Paste your key'}"></div>
   <div class="f"><label for="bud">Monthly budget ($)</label><input id="bud" type="number" min="1" value="${cfg[k].budget}"></div>
   <div class="btns"><button class="go">Save</button><button type="button" data-remove="${k}">Remove ${APPS[k].name}</button></div></form>`;
@@ -218,12 +284,15 @@ const settingsView = () => `<h2 class="view-t">Settings</h2><div class="card">
   <div class="f"><label for="theme">Colours</label><select id="theme"><option value="system">Match Windows</option><option value="light">Light</option><option value="dark">Dark</option></select></div>
   <div class="f"><label for="warn">Warn me at (%)</label><input type="number" id="warn" min="10" max="99" value="${cfg.warn}"></div>
   <div class="f"><label for="crit">Urgent warning at (%)</label><input type="number" id="crit" min="10" max="100" value="${cfg.crit}"></div>
+  <div class="f"><label for="auto">Update by itself</label><select id="auto"><option value="1">On</option><option value="">Off</option></select></div>
+  <div class="f"><span id="upsay" class="mut"></span><button id="upnow" data-check="1">Check now</button></div>
   <div class="f"><span>Tracked apps</span><button data-view="+">Add or remove</button></div></div>
-  <p class="hint">Start with Windows and Quit are in the tray icon's right-click menu.</p>`;
+  <p class="hint">Start with Windows and Quit are in the tray icon's right-click menu.</p>
+  <p class="hint">Private by design: nothing about you or your use is collected or sent to us. Wedgetail is open source, and <a href="https://github.com/Straategem/wedgetail-ai-usage-tracker/issues/new/choose" target="_blank">ideas for making it better</a> are welcome.</p>`;
 
 function render(force) {
   if (!['+', 'set'].includes(view) && !cfg.apps.includes(view)) view = cfg.apps[0] || '+';
-  $('tabs').innerHTML = cfg.apps.map(k => { const w = top(k); return `<button role="tab" data-view="${k}" aria-selected="${view === k}">${logo(k)}${APPS[k].name}<i style="${w ? 'background:' + heat(w.pct / 100) : ''}"></i></button>`; }).join('')
+  $('tabs').innerHTML = cfg.apps.map(k => { const w = top(k); return `<button role="tab" data-view="${k}" aria-selected="${view === k}">${logo(k)}${APPS[k].name}<i${k === 'claude' && working().length ? ' class="pulse"' : ''} style="${beat()};${w ? 'background:' + heat(w.pct / 100) : ''}"></i></button>`; }).join('')
     + `<button class="add" data-view="+" aria-label="Add or remove apps" title="Add or remove apps" role="tab" aria-selected="${view === '+'}"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>`;
   $('bSet').setAttribute('aria-pressed', view === 'set');
   $('upd').textContent = busy && !lastAt ? 'Loading…' : lastAt ? 'Updated ' + ago(lastAt) : '';
@@ -232,7 +301,19 @@ function render(force) {
   if (force === true || !typing) {
     $('view').innerHTML = view === '+' ? appsView() : view === 'set' ? settingsView() : editKey === view ? keyForm(view) : appView(view);
     $('view').dataset.v = view;
+    if (view === 'set') showUpdate();
     if (view === 'set') W.theme().then(t => { if ($('theme')) $('theme').value = t; });
+  }
+  fit();
+}
+async function showUpdate() {
+  const u = await W.update().catch(() => null); if (!u) return;
+  const ready = u.status === 'ready';
+  $('up').hidden = !ready; $('up').firstElementChild.textContent = ready ? `Version ${u.version} is ready` : '';
+  if ($('auto')) {
+    $('auto').value = u.auto ? '1' : '';
+    $('upsay').textContent = `Version ${u.current}` + ({ checking: ', checking…', downloading: `, downloading ${u.version}…`, ready: `, ${u.version} is ready`, latest: ', up to date', failed: ", couldn't check just now" }[u.status] || '');
+    $('upnow').disabled = ['checking', 'downloading', 'ready', 'off'].includes(u.status);
   }
   fit();
 }
@@ -240,7 +321,7 @@ function fit() { requestAnimationFrame(() => W.size(Math.ceil($('app').scrollHei
 new ResizeObserver(fit).observe($('view')); document.fonts?.ready.then(fit);
 
 // ---------- clicks ----------
-const show = v => { view = v; editKey = ''; $('note').textContent = ''; $('app').scrollTop = 0; try { localStorage.setItem('tab', v); } catch { /* not saved */ } render(true); openManual(v); };
+const show = v => { view = v; hot = -1; editKey = ''; $('note').textContent = ''; $('app').scrollTop = 0; try { localStorage.setItem('tab', v); } catch { /* not saved */ } render(true); openManual(v); };
 // Reads an app that is never read in the background, at most once a minute.
 const openManual = k => { if (APPS[k]?.manual && Date.now() - A[k].tried > 60e3) readApp(k, true).then(() => { render(); alerts(); tray(); }); };
 $('app').addEventListener('click', async e => {
@@ -248,26 +329,29 @@ $('app').addEventListener('click', async e => {
   if (d.view) show(d.view);
   if (d.key) { editKey = d.key; render(true); }
   if (d.get) W.getTool(d.get);
+  if (d.check) W.checkUpdate();
+  if (d.install) W.installUpdate();
   if (d.in) { const r = await W.signIn(d.in); note(r.error || 'Finish signing in in the window that opened.'); }
-  if (d.add) { cfg.apps.push(d.add); A[d.add].tried = 0; await save('config.json', cfg); show(d.add); refresh(); openManual(d.add); }
+  if (d.add) { cfg.apps.push(d.add); A[d.add].tried = 0; await saveConfig(); show(d.add); refresh(); openManual(d.add); }
   if (d.remove) {
     cfg.apps = cfg.apps.filter(k => k !== d.remove);
-    if (cfg[d.remove]?.key) cfg[d.remove].key = '';
+    if (cfg[d.remove]?.key) { cfg[d.remove].key = false; await W.setKey(d.remove, ''); }
     Object.assign(A[d.remove], { at: 0, tried: 0, data: null, err: '', code: '' });
-    await save('config.json', cfg); show('+'); tray();
+    await saveConfig(); show('+'); tray();
   }
 });
 $('view').addEventListener('submit', async e => {
   e.preventDefault(); const k = e.target.dataset.form, key = $('key').value.trim();
-  if (key) cfg[k].key = key;
+  if (key) try { await W.setKey(k, key); cfg[k].key = true; } catch (err) { return note(clean(err)); }
   cfg[k].budget = Math.max(1, +$('bud').value || DEF[k].budget);
-  await save('config.json', cfg);
+  await saveConfig();
   if (cfg[k].key) { Object.assign(A[k], { data: null, code: '', err: '' }); editKey = ''; render(true); refresh(true); }
 });
 $('view').addEventListener('change', async e => {
   const id = e.target.id;
+  if (id === 'auto') { await W.autoUpdate(!!e.target.value); return showUpdate(); }
   if (id === 'theme') return W.setTheme(e.target.value);
-  if (id === 'warn' || id === 'crit') { cfg[id] = Math.max(1, Math.min(100, +e.target.value || DEF[id])); await save('config.json', cfg); alerts(); tray(); }
+  if (id === 'warn' || id === 'crit') { cfg[id] = Math.max(1, Math.min(100, +e.target.value || DEF[id])); await saveConfig(); alerts(); tray(); }
 });
 $('bRefresh').onclick = () => refresh(true);
 $('bSet').onclick = () => show(view === 'set' ? cfg.apps[0] || '+' : 'set');
@@ -287,7 +371,19 @@ async function alerts() {
     log.fired[l.id] = now; changed = true;
     W.notify(`${now === 'crit' ? '⚠ ' : ''}${l.name} is at ${Math.round(l.pct)}%. ${Math.max(0, Math.round(100 - l.pct))}% left${l.reset ? ', resets in ' + until(l.reset) : ''}.`).catch(() => {});
   }
-  if (changed) save('log.json', log);
+  if (changed) save('log', log);
+}
+// Says so when an app that used to work has had no good reading for an hour: at most once a day for each app.
+function health(now = Date.now(), online = navigator.onLine) {
+  let changed = false;
+  for (const k of cfg.apps) {
+    const a = A[k], name = APPS[k].name;
+    if (a.at && !a.code) { if (!log.ok[k] || log.sick[k]) { log.ok[k] = 1; delete log.sick[k]; changed = true; } continue; }
+    if (!online || !log.ok[k] || APPS[k].manual || !a.badAt || a.bad < 4 || now - a.badAt < H || now - (log.sick[k] || 0) < DAY) continue;
+    log.sick[k] = now; changed = true;
+    W.notify(`${name} hasn't been read for an hour. ${a.err}.${['signedout', 'nokey', 'missing'].includes(a.code) ? '' : ` ${APPS[k].tool || name} may have changed, so check for a Wedgetail update in Settings.`}`).catch(() => {});
+  }
+  if (changed) save('log', log);
 }
 function trayIcon(p) {
   const c = document.createElement('canvas'); c.width = c.height = 32; const g = c.getContext('2d');
@@ -298,16 +394,20 @@ function trayIcon(p) {
 }
 function tray() {
   const all = tracked(), w = all.reduce((a, l) => !a || l.pct > a.pct ? l : a, null);
-  W.tray({ icon: trayIcon(w?.pct || 0), toolTip: w ? `${w.name}: ${Math.round(w.pct)}% used` : 'Wedgetail AI usage tracker',
+  const n = cfg.apps.includes('claude') ? working().length : 0;
+  W.tray({ icon: trayIcon(w?.pct || 0), toolTip: w ? `${w.name}: ${Math.round(w.pct)}% used${n ? `, ${n} Claude session${n > 1 ? 's' : ''} working` : ''}` : 'Wedgetail AI usage tracker',
     menu: [...all.map(l => ({ label: `${l.name}: ${Math.round(l.pct)}%`, enabled: false })), { type: 'separator' }, { id: 'refresh', label: 'Refresh now' }] }).catch(() => {});
 }
 
 // ---------- start ----------
 W.onTray(id => { if (id === 'refresh') refresh(true); });
 W.onRefresh(() => refresh()); W.onTop(pinned); W.isTop().then(pinned);
+W.onUpdate(showUpdate); showUpdate();
 W.onTheme(t => { if ($('theme')) $('theme').value = t; });
 await loadConfig();
-log = { fired: {}, ...await load('log.json', {}) };
+W.onSessions(s => { const was = working().length; sessions = s; render(); tray(); if (working().length > was && !busy) readTokens().then(render, () => {}); });
+sessions = await W.sessions().catch(() => []);
+log = { fired: {}, sick: {}, ok: {}, ...await load('log', {}) };
 try { view = localStorage.getItem('tab') || ''; } catch { /* start on the first tab */ }
 if (view === 'set' || view === '+') view = '';
 render(); refresh();

@@ -6,6 +6,8 @@ const os = require('os');
 const fs = require('fs');
 
 const WIN = process.platform === 'win32';
+// Windows' own programs by full path, so nothing else with the same name can run in their place.
+const SYS = f => path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', f);
 const fail = (code, message) => Object.assign(new Error(message), { code });
 
 // ---------- finding the tools ----------
@@ -15,7 +17,7 @@ function savedPath() {
   if (!WIN || Date.now() - saved.at < 30e3) return saved.dirs;
   let dirs = [];
   try {
-    const out = execFileSync('reg', ['query', 'HKCU\\Environment', '/v', 'Path'], { encoding: 'utf8', windowsHide: true, timeout: 3000, stdio: ['ignore', 'pipe', 'ignore'] });
+    const out = execFileSync(SYS('reg.exe'), ['query', 'HKCU\\Environment', '/v', 'Path'], { encoding: 'utf8', windowsHide: true, timeout: 3000, stdio: ['ignore', 'pipe', 'ignore'] });
     dirs = (/REG_(?:EXPAND_)?SZ\s+(.*)/.exec(out)?.[1] || '').trim().replace(/%([^%]+)%/g, (m, v) => process.env[v] || m).split(';').filter(Boolean);
   } catch { /* no saved Path */ }
   saved = { at: Date.now(), dirs };
@@ -99,7 +101,7 @@ function talk(exe, args, { cwd, env, first, onMessage, framed, timeout = 30000 }
 
 // A tool started through a shell needs its whole process tree ended.
 function kill(child, shell) {
-  if (WIN && shell) spawn('taskkill', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' }).on('error', () => {});
+  if (WIN && shell) spawn(SYS('taskkill.exe'), ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' }).on('error', () => {});
   else child.kill();
 }
 
@@ -146,6 +148,12 @@ function parseClaude(r) {
   if (!limits.length) limits = [['pl5h', 'Current session', rl.five_hour, 300], ['plwk', 'This week', rl.seven_day, 10080]]
     .filter(x => Number.isFinite(x[2]?.utilization)).map(([id, label, w, mins]) => ({ id, ...named(label), pct: w.utilization, reset: at(w.resets_at), mins }));
   if (!limits.length) throw fail('none', 'No plan limits reported for this account');
+
+  // The same figures are sent in two places. If they disagree, the format has changed and neither can be trusted.
+  for (const [id, w] of [['pl5h', rl.five_hour], ['plwk', rl.seven_day]]) {
+    const l = limits.find(x => x.id === id);
+    if (l && Number.isFinite(w?.utilization) && Math.abs(l.pct - w.utilization) > 5) throw fail('odd', "Claude's figures don't agree with each other");
+  }
 
   const parts = (rl.seven_day_breakdown?.rows || []).filter(x => x.percent_of_limit > 0).map(x => `${x.display_name} ${Math.round(x.percent_of_limit)}%`);
   const week = limits.find(l => l.id === 'plwk');
@@ -283,6 +291,16 @@ async function readGemini(cwd) {
   return parseGemini(json);
 }
 
+// Refuses numbers that cannot be right, so a change of format shows as a problem and not as a wrong bar.
+function sane(r, now = Date.now()) {
+  const DAY = 864e5;
+  for (const l of r.limits) {
+    const far = l.mins ? l.mins * 6e4 * 1.1 + DAY : 400 * DAY;
+    if (!(l.pct >= 0 && l.pct <= 200) || (l.reset && !(l.reset > now - DAY && l.reset < now + far))) throw fail('odd', "The numbers it sent don't add up");
+  }
+  return r;
+}
+
 // Opens the tool's own sign-in in a new console window; the person completes it in their browser.
 const SERVICES = {
   claude: { find: findClaude, read: readClaude, login: 'auth login', get: 'https://code.claude.com/docs/en/setup' },
@@ -298,4 +316,4 @@ function signIn(service) {
   spawn(`start "Sign in" "${exe}" ${login}`, { shell: true, windowsHide: true, stdio: 'ignore', detached: true }).unref();
 }
 
-module.exports = { SERVICES, signIn, parseClaude, parseChatGPT, parseCopilot, parseGrok, parseGemini };
+module.exports = { SERVICES, signIn, sane, parseClaude, parseChatGPT, parseCopilot, parseGrok, parseGemini };

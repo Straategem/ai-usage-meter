@@ -26,3 +26,6 @@ config.json
 
 # Stray lockfile from running npm in the top folder
 /package-lock.json
+
+# Written by the daily check
+ai-usage-desktop/checks/result.md

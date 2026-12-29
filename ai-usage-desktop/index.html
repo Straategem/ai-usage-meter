@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <title>Wedgetail AI usage tracker</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&family=Outfit:wght@500;600;700&display=swap" rel="stylesheet">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; form-action 'none'; base-uri 'none'">
+<link rel="stylesheet" href="fonts/fonts.css">
 <link rel="stylesheet" href="glass.css">
 <link rel="stylesheet" href="app.css">
 </head>
@@ -23,7 +23,8 @@
   </header>
   <div id="tabs" role="tablist" aria-label="AI apps"></div>
   <main id="view"></main>
-  <footer><span id="note" role="status"></span><span id="upd"></span></footer>
+  <div id="up" role="status" hidden><span></span><button class="go" data-install="1">Restart to update</button></div>
+  <footer><span id="note" role="status"></span><span id="by">Made with love by <a href="https://straategem.com" target="_blank" title="Visit Straategem.com">Straategem</a></span><span id="upd"></span></footer>
 </div>
 <script type="module" src="app.js"></script>
 </body>
