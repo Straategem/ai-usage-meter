@@ -1,14 +1,20 @@
-# Wedgetail AI
+# Wedgetail AI (beta)
 
 **See how much of your AI limits you have left, without giving anyone your data.**
 
-A small Windows app that shows your Claude, ChatGPT, Gemini, Copilot and Grok usage in one see-through window on your desktop, and warns you before you run out.
+A small desktop app that shows your Claude, ChatGPT, Gemini, Copilot and Grok usage in one see-through window, and warns you before you run out.
 
-- **Private by design.** Nothing about you or your use is collected. No account, no analytics, no ads, no server of ours.
+| Windows 10 and 11 | Mac | Linux | iPhone and iPad |
+| --- | --- | --- | --- |
+| [Ready now](../../releases/latest) | Coming soon | Coming soon | Coming soon |
+
+- **Privacy first.** No data is collected about you. It is a standalone app that runs on your own computer, with no Wedgetail account, no analytics, no ads and no server of ours.
 - **Open source.** Every line is here to read, under the [MIT licence](LICENSE).
 - **Open to suggestions.** [Tell us what would make it better](../../issues/new/choose), or send a change yourself.
 
 <img src="ai-usage-desktop/build/icon.png" width="128" alt="Wedgetail icon: a feather running from green to red">
+
+> **This is a beta.** Claude is the best tested. ChatGPT (through Codex) and GitHub Copilot have only had brief checks with a real account. Gemini, Grok, OpenRouter, the API spend readers and the Gemini API counts have not been tested with a real account. If something looks wrong, [please tell us](../../issues/new/choose).
 
 ## What it tracks
 
@@ -23,12 +29,14 @@ Add only the apps you use. Plan limits are read through each maker's own command
 | Grok | Weekly or monthly limit | [Grok Build](https://docs.grok.com/build/overview) | Every 10 minutes |
 | OpenRouter | This month's spend and key limit | An API key | Every 5 minutes |
 | Claude API, OpenAI API | This month's spend against a budget you set | An admin key | Every 5 minutes |
+| Gemini API | Requests and tokens for each model, for 14 days. No amounts of money (see below) | [Google Cloud CLI](https://cloud.google.com/sdk/docs/install) | Every 10 minutes |
 
 Good to know:
 
 - **ChatGPT:** OpenAI only reports the Codex allowance to other apps. Its help pages say [Plus, Pro and Business share one allowance across ChatGPT and Codex](https://help.openai.com/en/articles/20001625-understanding-chatgpt-and-codex-shared-usage-limits). Free and Go are not mentioned, so ordinary chats on those plans may not show up.
 - **Gemini and Grok** were built from published formats and tested with sample data, not yet with a live account. Please open an issue if yours looks wrong.
 - **Gemini** is never read in the background, because Google has not clearly said that is allowed.
+- **Gemini API:** Google has no way for other apps to read your spend or remaining credit, so this tab shows counts only. They come from Google Cloud Monitoring and run a few minutes late. Your project needs its Cloud Monitoring API turned on.
 - **Not possible yet:** Cursor's individual plans have no documented way for other apps to read usage. Bonus credits, promotions and limit resets on Claude's usage page are not available to other apps either.
 - These tools change often. If a reading stops working, the app says so instead of showing old numbers, and a [daily check](#keeping-up-with-the-tools) looks for changes.
 
@@ -72,8 +80,9 @@ To remove an app, press **+**, then **Remove**. This also deletes any key you sa
 | --- | --- | --- |
 | GitHub | To look for a new version | Every 6 hours, unless you turn updates off |
 | `api.anthropic.com`, `api.openai.com`, `openrouter.ai` | To read your spend | Only if you add a key for that service |
+| `monitoring.googleapis.com` | To read your Gemini API counts | Only if you add Gemini API |
 
-Plan limits are read by running each AI company's own tool. Those tools handle their own sign-in and make their own connections under their makers' terms. Wedgetail never reads your passwords or sign-in tokens. As with any website, GitHub can see your IP address when the app looks for an update.
+Plan limits are read by running each AI company's own tool. Those tools handle their own sign-in and make their own connections under their makers' terms. Wedgetail never reads your passwords, and never reads those tools' sign-in tokens, with one exception: if you add Gemini API, it asks Google's own tool for a temporary access token, sends it only to Google to read your counts, and never saves it. One small file, [gapi.js](ai-usage-desktop/gapi.js), does this. As with any website, GitHub can see your IP address when the app looks for an update.
 
 **How it is locked down:** the window is sandboxed and cannot use the network at all; it can only ask for a short list of named things; links open only on known sites; and updates are checked against the release's published fingerprint before they are installed. The installer is not code-signed yet.
 
@@ -105,6 +114,7 @@ To release a version, attach the `Setup` file, its `.blockmap` and `latest.yml` 
 ai-usage-desktop/   Electron app
   main.js           window, tray, notifications, start with Windows
   limits.js         reads each app's limits
+  gapi.js           Gemini API counts from Google Cloud Monitoring
   usage.js          counts tokens in Claude Code's logs
   prices.js         API prices for the cost estimate
   keys.js           encrypted API keys and the requests that use them

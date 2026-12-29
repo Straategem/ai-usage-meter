@@ -12,7 +12,7 @@ contextBridge.exposeInMainWorld('aiu', {
   onRefresh: cb => ipcRenderer.on('refresh', () => cb()),
   size: h => ipcRenderer.invoke('win:size', h),
   found: () => ipcRenderer.invoke('limits:found'),
-  limits: service => ipcRenderer.invoke('limits', service),
+  limits: (service, project) => ipcRenderer.invoke('limits', service, project),
   signIn: service => ipcRenderer.invoke('limits:signin', service),
   getTool: service => ipcRenderer.invoke('limits:get', service),
   usage: since => ipcRenderer.invoke('usage', since),

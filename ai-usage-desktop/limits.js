@@ -1,9 +1,11 @@
 // Real plan limits, asked from each maker's own command-line tool on this computer.
-// The tools handle sign-in themselves: this app never reads, stores or sends anyone's credentials.
+// The tools handle sign-in themselves, and this file never reads, stores or sends anyone's credentials.
+// The Gemini API is the one exception, and has its own file: gapi.js.
 const { spawn, execFileSync } = require('child_process');
 const path = require('path');
 const os = require('os');
 const fs = require('fs');
+const { readGapi } = require('./gapi');
 
 const WIN = process.platform === 'win32';
 // Windows' own programs by full path, so nothing else with the same name can run in their place.
@@ -117,7 +119,7 @@ function ask(exe, args, { cwd, env, timeout = 30000 }) {
     child.on('close', code => {
       clearTimeout(timer);
       let json = null; try { json = JSON.parse(out); } catch { /* handled by the caller */ }
-      resolve({ code, json, text: out + err });
+      resolve({ code, json, out, text: out + err });
     });
   });
 }
@@ -291,6 +293,16 @@ async function readGemini(cwd) {
   return parseGemini(json);
 }
 
+// ---------- Gemini API, through Google Cloud's own tool ----------
+const findGcloud = () => onPath('gcloud') || (WIN ? [process.env.LOCALAPPDATA, process.env.ProgramFiles, process.env['ProgramFiles(x86)']]
+  .map(d => path.join(d || '', 'Google', 'Cloud SDK', 'google-cloud-sdk', 'bin', 'gcloud.cmd')).find(p => fs.existsSync(p)) || null : null);
+async function readGeminiApi(cwd, project) {
+  const exe = findGcloud();
+  if (!exe) throw fail('missing', 'Google Cloud CLI is not installed');
+  const env = { CLOUDSDK_CORE_DISABLE_PROMPTS: '1', CLOUDSDK_CORE_DISABLE_USAGE_REPORTING: 'true' };
+  return readGapi(args => ask(exe, args, { cwd, env, timeout: 60000 }), project);
+}
+
 // Refuses numbers that cannot be right, so a change of format shows as a problem and not as a wrong bar.
 function sane(r, now = Date.now()) {
   const DAY = 864e5;
@@ -308,6 +320,7 @@ const SERVICES = {
   gemini: { find: findGemini, read: readGemini, login: 'login', get: 'https://antigravity.google/docs/cli/install' },
   copilot: { find: findCopilot, read: readCopilot, login: 'login', get: 'https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/install-copilot-cli' },
   grok: { find: findGrok, read: readGrok, login: 'login', get: 'https://docs.grok.com/build/overview' },
+  gapi: { find: findGcloud, read: readGeminiApi, login: 'auth login', get: 'https://cloud.google.com/sdk/docs/install' },
 };
 function signIn(service) {
   const { find, login } = SERVICES[service] || {}, exe = find?.();

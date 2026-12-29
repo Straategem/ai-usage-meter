@@ -30,7 +30,7 @@ let view = { on: true, top: false, theme: 'system', updates: true };
 let win = null, tray = null, quitting = false, lastTray = null;
 
 // The page may only call these, only from the app's own window, and only opens links to these sites.
-const LINKS = ['claude.ai', 'chatgpt.com', 'openrouter.ai', 'console.anthropic.com', 'platform.openai.com', 'platform.claude.com', 'github.com', 'straategem.com', 'wedgetailai.app'];
+const LINKS = ['claude.ai', 'chatgpt.com', 'openrouter.ai', 'console.anthropic.com', 'platform.openai.com', 'platform.claude.com', 'aistudio.google.com', 'console.cloud.google.com', 'github.com', 'straategem.com', 'wedgetailai.app'];
 function openLink(url) { try { const u = new URL(url); if (u.protocol === 'https:' && LINKS.includes(u.hostname)) shell.openExternal(u.href); } catch { /* not a link */ } }
 const handle = (channel, f) => ipcMain.handle(channel, (e, ...a) => {
   if (!win || e.senderFrame !== win.webContents.mainFrame) throw new Error('Not allowed');
@@ -110,7 +110,7 @@ handle('theme:set', (_e, t) => setTheme(t));
 async function moveOldSettings() {
   const now = app.getPath('userData'), data = app.getPath('appData');
   if (!app.isPackaged || now !== path.join(data, DATA)) return;
-  for (const old of ['Wedgetail', 'AI Usage Meter']) for (const f of ['widget.json', 'autostart-off']) {
+  for (const old of ['Wedgetail']) for (const f of ['widget.json', 'autostart-off']) {
     const there = await fs.access(path.join(now, f)).then(() => true, () => false);
     if (!there) await fs.rename(path.join(data, old, f), path.join(now, f)).catch(() => {});
   }
@@ -180,9 +180,9 @@ handle('key:get-json', (_e, k, query) => keys.get(k, query));
 // ---------- plan limits ----------
 const GET = Object.fromEntries(Object.entries(SERVICES).map(([k, v]) => [k, v.get]));
 handle('limits:found', () => Object.fromEntries(Object.entries(SERVICES).map(([k, v]) => [k, !!v.find()])));
-handle('limits', async (_e, service) => {
+handle('limits', async (_e, service, project) => {
   // Errors go back as data: Electron prefixes rejected calls with internal text.
-  try { return sane(await SERVICES[service].read(app.getPath('userData'))); } catch (e) { return { error: e.message, code: e.code || 'failed' }; }
+  try { return sane(await SERVICES[service].read(app.getPath('userData'), String(project || ''))); } catch (e) { return { error: e.message, code: e.code || 'failed', projects: e.projects, project: e.project }; }
 });
 handle('limits:signin', (_e, service) => { try { signIn(service); return {}; } catch (e) { return { error: e.message }; } });
 handle('limits:get', (_e, service) => { if (GET[service]) shell.openExternal(GET[service]); });

@@ -20,8 +20,9 @@ const APPS = {
   openrouter: { name: 'OpenRouter', by: 'Spend on your key', key: 'API key', every: 5, site: 'openrouter.ai/settings/keys', read: readOpenRouter },
   ant: { name: 'Claude API', by: 'Anthropic API spend', key: 'admin key (sk-ant-admin…)', every: 5, site: 'console.anthropic.com/settings/admin-keys', read: readAnthropic },
   oai: { name: 'OpenAI API', by: 'OpenAI API spend', key: 'admin key', every: 5, site: 'platform.openai.com/settings/organization/admin-keys', read: readOpenAI },
+  gapi: { name: 'Gemini API', by: 'Requests and tokens by model', tool: 'Google Cloud CLI', every: 10 },
 };
-const DEF = { warn: 75, crit: 90, apps: null, openrouter: { key: '', budget: 20 }, ant: { key: '', budget: 50 }, oai: { key: '', budget: 50 } };
+const DEF = { warn: 75, crit: 90, apps: null, openrouter: { key: '', budget: 20 }, ant: { key: '', budget: 50 }, oai: { key: '', budget: 50 }, gapi: { project: '' } };
 let cfg = structuredClone(DEF), log = { fired: {}, sick: {}, ok: {} }, tokens = null, view = '', lastAt = 0, busy = false, again = 0;
 const A = Object.fromEntries(Object.keys(APPS).map(k => [k, { at: 0, tried: 0, data: null, err: '', code: '' }]));
 
@@ -66,7 +67,7 @@ async function loadConfig() {
     cfg.apps = [c.plan?.on !== false && 'claude', c.gptplan?.on !== false && 'chatgpt', c.ant?.on && has.ant && 'ant', c.oai?.on && has.oai && 'oai'].filter(Boolean);
   } else { // first run: start with whatever is installed
     const found = await W.found().catch(() => ({}));
-    cfg.apps = Object.keys(found).filter(k => found[k] && APPS[k]);
+    cfg.apps = Object.keys(found).filter(k => found[k] && APPS[k] && k !== 'gapi'); // Google Cloud's tool has many other uses
   }
   await saveConfig();
 }
@@ -184,8 +185,8 @@ async function readApp(k, force) {
   if (app.key) {
     if (!cfg[k].key) r = { error: 'No key yet', code: 'nokey' };
     else try { r = await app.read(); } catch (e) { r = { error: clean(e), code: 'failed' }; }
-  } else r = await W.limits(k).catch(e => ({ error: e.message, code: 'failed' }));
-  if (r.error) { a.err = r.error; a.code = r.code || 'failed'; a.badAt ||= Date.now(); a.bad = (a.bad || 0) + 1; } else { if (k === 'claude') fillGaps(r.limits); a.data = r; a.at = Date.now(); a.err = a.code = ''; a.badAt = a.bad = 0; }
+  } else r = await W.limits(k, cfg[k]?.project).catch(e => ({ error: e.message, code: 'failed' }));
+  if (r.error) { a.err = r.error; a.code = r.code || 'failed'; a.projects = r.projects; a.project = r.project; a.badAt ||= Date.now(); a.bad = (a.bad || 0) + 1; } else { if (k === 'claude') fillGaps(r.limits); a.data = r; a.at = Date.now(); a.err = a.code = ''; a.badAt = a.bad = 0; }
 }
 async function refresh(force) {
   if (busy) { again = Math.max(again, force ? 2 : 1); return; }
@@ -248,6 +249,7 @@ const HINT = {
 function appView(k) {
   const a = A[k], app = APPS[k];
   if (!live(k)) return setup(k);
+  if (k === 'gapi') return countsView(a.data);
   const { limits, plan } = a.data, w = top(k), l = w ? lvl(w.pct) : 'ok', fast = limits.find(tooFast);
   const main = limits.find(x => x.id === 'plwk')?.reset || w?.reset;
   const head = l === 'crit' ? 'Almost out' : l === 'warn' ? 'Getting close' : fast ? 'Using it quickly' : 'On track';
@@ -260,14 +262,31 @@ function appView(k) {
     ${k === 'claude' && tokens ? chart(tokens, tok, ' tokens') : a.data.days ? chart(a.data.days, usd, '') : ''}
     ${hint ? `<p class="hint">${hint}</p>` : ''}${app.key ? `<p class="hint"><button data-key="${k}">Change key or budget</button></p>` : ''}`;
 }
+// The Gemini API has no limit to fill, so its tab counts instead.
+const many = (n, what) => `${n.toLocaleString('en-US')} ${what}${n === 1 ? '' : 's'}`;
+function countsView({ models, days, project }) {
+  const d = days[dkey(Date.now())] || { req: 0, in: 0, out: 0 }, kind = Object.values(days).some(x => x.out) ? 'out' : 'req';
+  const rows = models.slice(0, 6).map(m => `<div class="r"><div class="t"><span>${esc(m.model)}</span><span>${m.req.toLocaleString('en-US')}</span></div><div class="s"><span>${tok(m.in)} tokens in, ${tok(m.out)} out</span><span>${m.today.toLocaleString('en-US')} today</span></div></div>`).join('');
+  return `<div class="hero"><div><span class="plan">${esc(project)}</span><h1>${many(d.req, 'request')} today</h1><p>${tok(d.in)} tokens in, ${tok(d.out)} tokens out.</p></div></div>
+    <div class="card">${rows ? `<div class="s"><span>Last 14 days</span><span>Requests</span></div>${rows}` : '<div class="r"><div class="t"><span>No use in the last 14 days</span></div></div>'}${models.length > 6 ? `<div class="s">${many(models.length - 6, 'more model')}</div>` : ''}</div>
+    ${chart(Object.fromEntries(Object.entries(days).map(([t, x]) => [t, x[kind]])), v => kind === 'out' ? tok(v) + ' tokens out' : many(v, 'request'), '')}
+    <p class="hint">Google counts these a few minutes late. It doesn't share spend or credit with other apps: see <a href="https://aistudio.google.com/spend" target="_blank">your spend in Google AI Studio</a>.</p>
+    <p class="hint"><button data-project="">Change project</button></p>`;
+}
 let editKey = '';
 function setup(k) {
   const a = A[k], app = APPS[k], c = a.code;
   if (app.key && (c === 'nokey' || !cfg[k].key)) return keyForm(k);
   if (!c) return `<div class="setup"><h1>Checking ${app.name}</h1><p>This takes a few seconds.</p></div>`;
-  const [h, p, b] = c === 'missing' ? [`Set up ${app.name}`, `Usage is read through ${app.tool}, a free program from the makers of ${app.name}. Install it, sign in, and your usage appears here within a minute.`, `<button class="go" data-get="${k}">Get ${app.tool}</button>`]
+  if (c === 'project') return `<form class="setup" data-form="gapi"><h1>Choose a project</h1><p>Pick the Google project your Gemini API key belongs to. Google AI Studio lists it beside the key.</p>
+    <div class="f col"><label for="proj">Project</label><select id="proj">${(a.projects || []).map(p => `<option value="${esc(p.id)}">${esc(p.name === p.id ? p.id : `${p.name} (${p.id})`)}</option>`).join('')}</select></div>
+    <div class="btns"><button class="go">Save</button><button type="button" data-remove="gapi">Remove Gemini API</button></div></form>`;
+  const other = '<button data-project="">Change project</button>';
+  const [h, p, b] = c === 'off' ? ['Turn on Cloud Monitoring', `Google keeps the counts in Cloud Monitoring, which is off for this project. <a href="https://console.cloud.google.com/apis/library/monitoring.googleapis.com?project=${encodeURIComponent(a.project || '')}" target="_blank">Turn it on in Google Cloud</a>, then press refresh.`, other]
+    : c === 'denied' ? ["Can't see that project", esc(a.err) + '.', other]
+    : c === 'missing' ? [`Set up ${app.name}`, `Usage is read through ${app.tool}, a free program from the makers of ${app.name}. Install it, sign in, and your usage appears here within a minute.`, `<button class="go" data-get="${k}">Get ${app.tool}</button>`]
     : c === 'old' ? [`Update ${app.tool}`, esc(a.err) + '.', `<button class="go" data-get="${k}">Get the update</button>`]
-    : c === 'signedout' ? [`Sign in to ${app.name}`, `${esc(a.err)}. A sign-in window from ${app.tool} opens. Wedgetail never sees your password.`, `<button class="go" data-in="${k}">Sign in</button>`]
+    : c === 'signedout' ? [`Sign in to ${app.name}`, `${esc(a.err)}. A sign-in window from ${app.tool} opens. Wedgetail never sees your password.${k === 'gapi' ? ' It asks Google\'s tool for a short-lived pass to read the counts, and never saves it.' : ''}`, `<button class="go" data-in="${k}">Sign in</button>`]
     : [`Can't read ${app.name}`, esc(a.err) + '. It tries again every minute.', app.key ? `<button data-key="${k}">Change key or budget</button>` : ''];
   return `<div class="setup"><h1>${h}</h1><p>${p}</p><div class="btns">${b}<button data-remove="${k}">Remove ${app.name}</button></div></div>`;
 }
@@ -288,7 +307,8 @@ const settingsView = () => `<h2 class="view-t">Settings</h2><div class="card">
   <div class="f"><span id="upsay" class="mut"></span><button id="upnow" data-check="1">Check now</button></div>
   <div class="f"><span>Tracked apps</span><button data-view="+">Add or remove</button></div></div>
   <p class="hint">Start with Windows and Quit are in the tray icon's right-click menu.</p>
-  <p class="hint">Private by design: nothing about you or your use is collected or sent to us. <a href="https://wedgetailai.app" target="_blank">Wedgetail AI</a> is open source, and <a href="https://github.com/Straategem/wedgetail-ai-usage-tracker/issues/new/choose" target="_blank">ideas for making it better</a> are welcome.</p>`;
+  <p class="hint">This is a beta. Claude is the best tested; the other AI apps have had little or no testing with real accounts, so please report anything that looks wrong.</p>
+  <p class="hint">Private by design: a standalone app that collects no data about you. <a href="https://wedgetailai.app" target="_blank">Wedgetail AI</a> is open source, and <a href="https://github.com/Straategem/wedgetail-ai-usage-tracker/issues/new/choose" target="_blank">ideas for making it better</a> are welcome.</p>`;
 
 function render(force) {
   if (!['+', 'set'].includes(view) && !cfg.apps.includes(view)) view = cfg.apps[0] || '+';
@@ -327,6 +347,7 @@ const openManual = k => { if (APPS[k]?.manual && Date.now() - A[k].tried > 60e3)
 $('app').addEventListener('click', async e => {
   const d = e.target.closest('button')?.dataset; if (!d) return;
   if (d.view) show(d.view);
+  if (d.project != null) { cfg.gapi.project = ''; Object.assign(A.gapi, { data: null, code: '', err: '' }); await saveConfig(); render(true); refresh(true); }
   if (d.key) { editKey = d.key; render(true); }
   if (d.get) W.getTool(d.get);
   if (d.check) W.checkUpdate();
@@ -336,12 +357,15 @@ $('app').addEventListener('click', async e => {
   if (d.remove) {
     cfg.apps = cfg.apps.filter(k => k !== d.remove);
     if (cfg[d.remove]?.key) { cfg[d.remove].key = false; await W.setKey(d.remove, ''); }
+    if (d.remove === 'gapi') cfg.gapi.project = '';
     Object.assign(A[d.remove], { at: 0, tried: 0, data: null, err: '', code: '' });
     await saveConfig(); show('+'); tray();
   }
 });
 $('view').addEventListener('submit', async e => {
-  e.preventDefault(); const k = e.target.dataset.form, key = $('key').value.trim();
+  e.preventDefault(); const k = e.target.dataset.form;
+  if (k === 'gapi') { cfg.gapi.project = $('proj').value; Object.assign(A.gapi, { data: null, code: '', err: '' }); await saveConfig(); render(true); return refresh(true); }
+  const key = $('key').value.trim();
   if (key) try { await W.setKey(k, key); cfg[k].key = true; } catch (err) { return note(clean(err)); }
   cfg[k].budget = Math.max(1, +$('bud').value || DEF[k].budget);
   await saveConfig();

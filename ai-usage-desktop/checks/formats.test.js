@@ -40,3 +40,27 @@ test('Numbers that cannot be right are refused', () => {
   a.doesNotThrow(one({})); a.doesNotThrow(one({ pct: 104, reset: Date.now() + 4 * 36e5 }));
   for (const x of [{ pct: -3 }, { pct: 4200 }, { pct: NaN }, { reset: Date.now() + 40 * 864e5 }, { reset: Date.now() - 3 * 864e5 }]) a.throws(one(x), code('odd'));
 });
+test('Gemini API', async () => {
+  const { parseGapi, readGapi } = require('../gapi'), now = new Date(2026, 5, 15, 12).getTime(), H = 36e5;
+  const s = (model, limit, ...v) => ({ metric: { labels: { model, limit_name: limit } }, points: v.map(([ago, n]) => ({ interval: { startTime: new Date(now - (ago + 1) * H).toISOString(), endTime: new Date(now - ago * H).toISOString() }, value: { int64Value: String(n) } })) });
+  const r = parseGapi([{ kind: 'req', series: [s('models/flash', 'PerMinute', [0, 5], [24, 7]), s('models/flash', 'PerDay', [0, 5], [24, 7])] }, { kind: 'req', series: [] }, { kind: 'out', series: [s('flash', '', [0, 900])] }], now);
+  a.deepEqual(r.models, [{ model: 'flash', req: 12, in: 0, out: 900, today: 5 }]); // the same requests under two limits count once
+  a.equal(r.days['2026-06-14'].req, 7);
+  a.throws(() => parseGapi([{ kind: 'req', series: [s('x', '', [0, 'many'])] }]), code('odd'));
+  // The whole read, with a stand-in for Google's tool and service.
+  const real = globalThis.fetch, sent = []; let status = 200, body = { timeSeries: [] };
+  globalThis.fetch = async (u, o) => { sent.push([new URL(u), o]); return { status, json: async () => body }; };
+  const run = projects => async args => args[0] === 'projects' ? { json: projects, text: '' } : { out: 'fake-pass-for-the-test-only\r\n', text: '' };
+  try {
+    a.deepEqual((await readGapi(run(), 'my-project')).models, []);
+    a.ok(sent.every(([u, o]) => u.hostname === 'monitoring.googleapis.com' && !u.href.includes('fake-pass') && o.redirect === 'error'));
+    a.equal((await readGapi(run([{ projectId: 'only-one' }]), '')).project, 'only-one');
+    await a.rejects(readGapi(run([{ projectId: 'one-a' }, { projectId: 'two-b' }]), ''), e => e.code === 'project' && e.projects.length === 2);
+    await a.rejects(readGapi(run(), '../etc'), code('failed'));
+    await a.rejects(readGapi(async () => ({ out: '', text: 'gcloud auth login' }), 'my-project'), code('signedout'));
+    status = 404; a.deepEqual((await readGapi(run(), 'my-project')).models, []);
+    status = 401; await a.rejects(readGapi(run(), 'my-project'), code('signedout'));
+    status = 403; body = { error: { details: [{ reason: 'SERVICE_DISABLED' }] } }; await a.rejects(readGapi(run(), 'my-project'), code('off'));
+    body = {}; await a.rejects(readGapi(run(), 'my-project'), code('denied'));
+  } finally { globalThis.fetch = real; }
+});

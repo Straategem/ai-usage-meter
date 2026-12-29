@@ -9,7 +9,7 @@ button:hover{background:var(--track)}button.go{background:#7c3aed;border-color:#
 a{color:var(--ok)}p{margin:0}
 svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 header{display:flex;align-items:center;gap:8px;app-region:drag;-webkit-app-region:drag}
-.ttl{flex:1;display:grid;line-height:1.2}.ttl b{font-size:18px}.ttl a{font-size:13px;color:var(--mut);justify-self:start;app-region:no-drag;-webkit-app-region:no-drag}.ttl a:hover{color:var(--ink)}
+.ttl{flex:1;display:grid;line-height:1.2}.ttl b{font-size:18px}.ttl em{display:inline-block;margin-left:3px;padding:2px 6px 1px;border-radius:6px;background:var(--track);font:600 11px/1.3 "DM Sans",sans-serif;vertical-align:3px}.ttl a{font-size:13px;color:var(--mut);justify-self:start;app-region:no-drag;-webkit-app-region:no-drag}.ttl a:hover{color:var(--ink)}
 nav{display:flex;gap:1px;padding:3px;border-radius:999px;background:var(--panel);border:1px solid var(--line);app-region:no-drag;-webkit-app-region:no-drag}
 nav button{width:28px;height:28px;min-height:0;padding:0;display:grid;place-items:center;border:0;border-radius:50%;background:none}
 nav #bClose:hover{background:#e11d48;color:#fff}

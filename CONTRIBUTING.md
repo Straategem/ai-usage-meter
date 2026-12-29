@@ -15,5 +15,5 @@ Thank you for helping. Ideas count as much as code.
 
 - No telemetry, analytics or crash reporting.
 - No new connection without a clear need, a line in the README's table, and a way to avoid it.
-- Never read, store or send anyone's sign-in tokens. Ask the maker's own tool instead.
+- Never read, store or send anyone's sign-in tokens. Ask the maker's own tool instead. The one exception is `gapi.js`, which borrows a temporary Google token and never saves it.
 - Conversation text never leaves `usage.js`.
