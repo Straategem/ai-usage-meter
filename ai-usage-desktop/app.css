@@ -11,7 +11,7 @@ svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2;stroke-l
 header{display:flex;align-items:center;gap:8px;app-region:drag;-webkit-app-region:drag}
 .ttl{display:flex;align-items:center;gap:9px;margin-right:auto;color:var(--ink);text-decoration:none;app-region:no-drag;-webkit-app-region:no-drag}
 .ttl b{font-size:18px;font-weight:600}.ttl em{padding:3px 6px 2px;border-radius:6px;background:var(--track);font:600 11px/1.2 "DM Sans",sans-serif}
-.mark{width:10px;height:34px;stroke:none;transform-origin:50% 90%}.ttl:hover .mark{transform:rotate(14deg) scale(1.12)}
+.mark{width:32px;height:32px;stroke:none}.ttl:hover .mark{transform:scale(1.12)}
 nav{display:flex;gap:2px;app-region:no-drag;-webkit-app-region:no-drag}
 nav .q{opacity:0}header:hover .q,nav:focus-within .q,nav .q[aria-pressed=true]{opacity:1}
 nav button{width:28px;height:28px;min-height:0;padding:0;display:grid;place-items:center;border:0;border-radius:50%;background:none}
@@ -24,7 +24,7 @@ nav button[aria-pressed=true]{background:var(--go);color:var(--on)}
 #tabs .add{padding:0;background:none}
 .logo{flex:none;display:grid;place-items:center}.logo svg{width:16px;height:16px;stroke:none;fill:currentColor}.app .logo svg{width:22px;height:22px}
 .hero{display:flex;gap:20px;align-items:center;margin-bottom:20px;border-radius:18px}
-.hero>:first-child{flex:none}.hero svg{display:block;width:112px;height:112px;stroke:none}.hero text{font:600 30px "Outfit",sans-serif;fill:currentColor}
+.hero>:first-child{flex:none}.hero svg{display:block;width:124px;height:124px;stroke:none}.hero text{font:600 25px "Outfit",sans-serif;fill:#fff}
 h1{font-size:26px;font-weight:600;line-height:1.1;margin:0 0 6px}.hero p{color:var(--mut);font-size:14px}
 .plan{font:600 13px "DM Sans",sans-serif;color:var(--mut)}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:3px 12px 9px;box-shadow:inset 0 1px 0 light-dark(#ffffffb0,#ffffff1f)}
@@ -78,7 +78,7 @@ i.pulse{animation:pulse 2.8s ease-in-out infinite}.hero.pulse svg g{animation:pu
 #pop>b,#pop>strong,#pop>em,#pop>.ses{grid-column:1/-1}#pop>b{font-weight:600;color:var(--mut)}#pop>strong{font:600 20px/1.2 "Outfit",sans-serif;margin-bottom:4px}#pop>em{font-style:normal;color:var(--mut)}
 #pop>span:nth-of-type(odd){color:var(--mut)}#pop>span:nth-of-type(even){text-align:right;font-weight:600;white-space:nowrap}
 .ses{display:flex;gap:9px;padding:4px 0}.ses>i{flex:none;width:8px;height:8px;margin-top:6px;border-radius:50%;background:var(--warn)}.ses.on>i{background:#1a8f47}.ses u{display:block;text-decoration:none;font-weight:600}.ses small{display:block;font-size:13px;color:var(--mut)}
-/* Hints of the feather: diamond status marks. */
+/* Hints of the feathers: diamond status marks. */
 .card,#pop{border-radius:14px}
 #tabs i,.dot,.ses>i,.ses.on>i{border-radius:0;clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%)}
 #tabs i{width:12px;height:12px;border:0;top:-3px;right:-3px}#tabs [aria-selected=true] i{right:2px}.dot{width:12px;height:12px}.ses>i{width:10px;height:10px}

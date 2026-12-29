@@ -1,7 +1,7 @@
 {
   "name": "wedgetail-ai-usage-tracker",
   "productName": "Wedgetail AI",
-  "version": "0.9.1",
+  "version": "0.9.2",
   "description": "Wedgetail AI: a Windows desktop app that shows how much of your Claude, ChatGPT, Copilot and other AI limits you have used",
   "author": "Straategem",
   "license": "MIT",

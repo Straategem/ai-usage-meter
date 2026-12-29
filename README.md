@@ -12,7 +12,7 @@ A small desktop app that shows your Claude, ChatGPT, Gemini, Copilot and Grok us
 - **Open source.** Every line is here to read, under the [MIT licence](LICENSE).
 - **Open to suggestions.** [Tell us what would make it better](../../issues/new/choose), or send a change yourself.
 
-<img src="ai-usage-desktop/build/icon.png" width="128" alt="Wedgetail icon: a feather running from green to red">
+<img src="ai-usage-desktop/build/icon.png" width="128" alt="Wedgetail icon: an eagle's eye with a ring of colours from green to red">
 
 > **This is a beta.** Claude is the best tested. ChatGPT (through Codex) and GitHub Copilot have only had brief checks with a real account. Gemini, Grok, OpenRouter, the API spend readers and the Gemini API counts have not been tested with a real account. If something looks wrong, [please tell us](../../issues/new/choose).
 

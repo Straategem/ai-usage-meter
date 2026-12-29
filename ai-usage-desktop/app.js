@@ -42,7 +42,7 @@ const resetsAt = t => { const d = daysTo(t); return 'Resets ' + (d <= 0 || t - D
 const hm = x => [x >= 60 ? Math.floor(x / 60) + ' hr' : '', x % 60 || x < 60 ? x % 60 + ' min' : ''].filter(Boolean).join(' ');
 
 // How full: the same green, yellow, red scale as --lv in glass.css, as a colour for 0 to 1.
-const STOPS = [[0, 26, 143, 71], [.28, 185, 207, 36], [.5, 255, 214, 10], [.72, 245, 132, 35], [.9, 200, 40, 58], [1, 200, 40, 58]]; // the feather's own colours
+const STOPS = [[0, 26, 143, 71], [.28, 185, 207, 36], [.5, 255, 214, 10], [.72, 245, 132, 35], [.9, 200, 40, 58], [1, 200, 40, 58]]; // the eagle's own colours
 const heat = f => { f = Math.max(0, Math.min(1, f)); const i = Math.max(1, STOPS.findIndex(s => s[0] >= f)), a = STOPS[i - 1], b = STOPS[i], t = (f - a[0]) / (b[0] - a[0]); return 'rgb(' + [1, 2, 3].map(k => Math.round(a[k] + (b[k] - a[k]) * t)) + ')'; };
 const lvl = p => p >= cfg.crit ? 'crit' : p >= cfg.warn ? 'warn' : 'ok';
 // How far through its window a limit is, and whether the present pace would use it up before the reset.
@@ -204,7 +204,7 @@ async function refresh(force) {
 // ---------- drawing ----------
 const limitsOf = k => live(k) ? A[k].data.limits : [];
 const top = k => limitsOf(k).reduce((w, l) => !w || l.pct > w.pct ? l : w, null);
-// ---------- a hint of the feather in the logo: a few pale facets in the top corner ----------
+// ---------- a hint of the eagle's feathers: a few pale facets in the top corner ----------
 const tri = (pts, fill) => `<polygon points="${pts.map(p => p.map(n => +n.toFixed(2))).join(' ')}" fill="${fill}" stroke="${fill}" stroke-width=".3"/>`;
 const art = (w, h, body) => `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" preserveAspectRatio="none">${body}</svg>`)}")`;
 function facets() {
@@ -212,13 +212,17 @@ function facets() {
   document.documentElement.style.setProperty('--field', art(300, 150, f.map(([p, q, r, x], i) => `<g opacity="${i % 2 ? .6 : 1}">${tri([p, q, r], heat(x))}</g>`).join('')));
 }
 facets();
+// The eagle's eye from the website: ten wedges, 10% each, light up from green round to red, and the pupil holds the figure.
 function ring(p) {
-  const at = x => { const a = x * 2 * Math.PI - Math.PI / 2; return [60 + 50 * Math.cos(a), 60 + 50 * Math.sin(a)]; };
-  const dot = x => { const [cx, cy] = at(x); return `<circle cx="${cx}" cy="${cy}" r="7" fill="${heat(x)}"/>`; };
-  const f = Math.min(1, (p || 0) / 100), n = Math.max(1, Math.ceil(f * 90));
-  let arc = f > 0 ? dot(0) : ''; // short pieces, since SVG has no gradient that follows a circle
-  if (f > 0) { for (let i = 0; i < n; i++) arc += `<path d="M${at(i / n * f)}A50 50 0 0 1 ${at(Math.min(f, (i + 1.3) / n * f))}" fill="none" stroke="${heat((i + .5) / n * f)}" stroke-width="14"/>`; arc += dot(f); }
-  return `<svg viewBox="0 0 120 120" role="img" aria-label="${p == null ? 'No reading' : Math.round(p) + ' percent used'}"><circle cx="60" cy="60" r="50" fill="none" stroke="var(--track)" stroke-width="14"/><g>${arc}</g><text x="60" y="70" text-anchor="middle">${p == null ? '–' : Math.round(p) + '%'}</text></svg>`;
+  const at = (x, r) => { const a = x * 2 * Math.PI - Math.PI / 2; return (60 + r * Math.cos(a)).toFixed(2) + ' ' + (60 + r * Math.sin(a)).toFixed(2); };
+  const wedge = (x, y, r, q, more) => `<path d="M${at(x, r)}A${r} ${r} 0 0 1 ${at(y, r)}L${at(y, q)}A${q} ${q} 0 0 0 ${at(x, q)}Z" ${more}/>`;
+  const f = Math.min(1, (p || 0) / 100), N = 10; let dim = '', lit = '';
+  for (let i = 0; i < N; i++) {
+    const x = i / N, y = Math.min(f, (i + 1) / N), c = heat(i / (N - 1) * .95);
+    dim += wedge(x, (i + 1) / N, 55, 35, `fill="${c}" opacity=".24"`);
+    if (y > x) lit += wedge(x, y, 55, 35, `fill="${c}"`) + wedge(x, y, 45, 35, 'fill="#fff" opacity=".2"');
+  }
+  return `<svg viewBox="0 0 120 120" role="img" aria-label="${p == null ? 'No reading' : Math.round(p) + ' percent used'}"><circle cx="60" cy="60" r="60" fill="#1f4f82"/><circle cx="60" cy="60" r="55" fill="#0d2c50"/>${dim}<g>${lit}</g><circle cx="60" cy="60" r="35.5" fill="#101f45"/><circle cx="75" cy="38" r="4.5" fill="#7f7bb0"/><text x="60" y="69" text-anchor="middle">${p == null ? '–' : Math.round(p) + '%'}</text></svg>`;
 }
 // The hover card for one thing: a small heading, the main figure, pairs of facts and a closing note.
 const tip = (head, main, rows, foot) => `<div class="more"><b>${esc(head)}</b><strong>${esc(main)}</strong>${rows.filter(Boolean).map(([a, b]) => `<span>${esc(a)}</span><span>${esc(b)}</span>`).join('')}${foot ? `<em>${esc(foot)}</em>` : ''}</div>`;
@@ -456,11 +460,14 @@ function health(now = Date.now(), online = navigator.onLine) {
   }
   if (changed) save('log', log);
 }
+// A tiny version of the eye: a navy disc, the colours up to the figure, and the pupil.
 function trayIcon(p) {
-  const c = document.createElement('canvas'); c.width = c.height = 32; const g = c.getContext('2d');
-  g.lineCap = 'round'; g.lineWidth = 5; g.strokeStyle = 'rgba(128,128,128,.45)'; g.beginPath(); g.arc(16, 16, 12, 0, Math.PI * 2); g.stroke();
-  const cg = g.createConicGradient(-Math.PI / 2 - .35, 16, 16); for (let i = 0; i <= 20; i++) cg.addColorStop(i / 20, heat(i / 20));
-  g.strokeStyle = cg; g.beginPath(); g.arc(16, 16, 12, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(.03, Math.min(1, p / 100))); g.stroke();
+  const c = document.createElement('canvas'); c.width = c.height = 32; const g = c.getContext('2d'), a = x => (x * 2 - .5) * Math.PI;
+  const disc = (r, fill) => { g.fillStyle = fill; g.beginPath(); g.arc(16, 16, r, 0, Math.PI * 2); g.fill(); };
+  const f = Math.max(.03, Math.min(1, p / 100)), N = 10;
+  disc(16, '#1f4f82');
+  for (let i = 0; i < N && i / N < f; i++) { g.fillStyle = heat(i / (N - 1) * .95); g.beginPath(); g.moveTo(16, 16); g.arc(16, 16, 14.5, a(i / N), a(Math.min(f, (i + 1) / N))); g.fill(); }
+  disc(7, '#101f45');
   return c.toDataURL('image/png');
 }
 function tray() {
