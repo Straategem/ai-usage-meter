@@ -1,8 +1,8 @@
 {
   "name": "wedgetail-ai-usage-tracker",
-  "productName": "Wedgetail AI usage tracker",
-  "version": "1.7.0",
-  "description": "Wedgetail AI usage tracker: a Windows desktop app that shows how much of your Claude, ChatGPT, Copilot and other AI limits you have used",
+  "productName": "Wedgetail AI",
+  "version": "1.8.0",
+  "description": "Wedgetail AI: a Windows desktop app that shows how much of your Claude, ChatGPT, Copilot and other AI limits you have used",
   "author": "Straategem",
   "license": "MIT",
   "homepage": "https://github.com/Straategem/wedgetail-ai-usage-tracker#readme",
@@ -32,7 +32,7 @@
   },
   "build": {
     "appId": "local.aiusage.meter",
-    "productName": "Wedgetail AI usage tracker",
+    "productName": "Wedgetail AI",
     "files": [
       "main.js",
       "preload.js",
@@ -64,8 +64,8 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "Wedgetail AI usage tracker",
-      "artifactName": "Wedgetail-AI-usage-tracker-Setup-${version}.${ext}"
+      "shortcutName": "Wedgetail AI",
+      "artifactName": "Wedgetail-AI-Setup-${version}.${ext}"
     },
     "publish": {
       "provider": "github",

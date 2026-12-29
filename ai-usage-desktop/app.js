@@ -288,7 +288,7 @@ const settingsView = () => `<h2 class="view-t">Settings</h2><div class="card">
   <div class="f"><span id="upsay" class="mut"></span><button id="upnow" data-check="1">Check now</button></div>
   <div class="f"><span>Tracked apps</span><button data-view="+">Add or remove</button></div></div>
   <p class="hint">Start with Windows and Quit are in the tray icon's right-click menu.</p>
-  <p class="hint">Private by design: nothing about you or your use is collected or sent to us. Wedgetail is open source, and <a href="https://github.com/Straategem/wedgetail-ai-usage-tracker/issues/new/choose" target="_blank">ideas for making it better</a> are welcome.</p>`;
+  <p class="hint">Private by design: nothing about you or your use is collected or sent to us. <a href="https://wedgetailai.app" target="_blank">Wedgetail AI</a> is open source, and <a href="https://github.com/Straategem/wedgetail-ai-usage-tracker/issues/new/choose" target="_blank">ideas for making it better</a> are welcome.</p>`;
 
 function render(force) {
   if (!['+', 'set'].includes(view) && !cfg.apps.includes(view)) view = cfg.apps[0] || '+';
@@ -395,7 +395,7 @@ function trayIcon(p) {
 function tray() {
   const all = tracked(), w = all.reduce((a, l) => !a || l.pct > a.pct ? l : a, null);
   const n = cfg.apps.includes('claude') ? working().length : 0;
-  W.tray({ icon: trayIcon(w?.pct || 0), toolTip: w ? `${w.name}: ${Math.round(w.pct)}% used${n ? `, ${n} Claude session${n > 1 ? 's' : ''} working` : ''}` : 'Wedgetail AI usage tracker',
+  W.tray({ icon: trayIcon(w?.pct || 0), toolTip: w ? `${w.name}: ${Math.round(w.pct)}% used${n ? `, ${n} Claude session${n > 1 ? 's' : ''} working` : ''}` : 'Wedgetail AI',
     menu: [...all.map(l => ({ label: `${l.name}: ${Math.round(l.pct)}%`, enabled: false })), { type: 'separator' }, { id: 'refresh', label: 'Refresh now' }] }).catch(() => {});
 }
 

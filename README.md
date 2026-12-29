@@ -1,4 +1,4 @@
-# Wedgetail AI usage tracker
+# Wedgetail AI
 
 **See how much of your AI limits you have left, without giving anyone your data.**
 
@@ -126,7 +126,7 @@ This is an independent project. It is not affiliated with, endorsed by or sponso
 
 ## Who made this
 
-Made with love by [Straategem](https://straategem.com).
+Made with love by [Straategem](https://straategem.com). Website: [WedgetailAI.app](https://wedgetailai.app).
 
 ## License
 

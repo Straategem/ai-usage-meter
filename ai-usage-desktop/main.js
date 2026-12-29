@@ -9,11 +9,14 @@ const { readUsage } = require('./usage');
 const { pinToDesktop, keepBehind } = require('./desktop-pin');
 const { glass } = require('./glass');
 
+// The folder keeps the name it had before 1.8: it holds what Windows needs to unlock the saved API keys.
+const DATA = 'Wedgetail AI usage tracker';
+if (app.isPackaged) app.setPath('userData', path.join(app.getPath('appData'), DATA));
 if (!app.requestSingleInstanceLock()) { app.quit(); return; }
 // The id and the settings folder keep the app's first name, so updates replace it and settings carry over.
 app.setAppUserModelId('local.aiusage.meter'); // Windows needs this for notifications
 
-const NAME = 'Wedgetail AI usage tracker';
+const NAME = 'Wedgetail AI';
 const HOME = os.homedir();
 const OWN = path.join(HOME, '.ai-usage-widget'); // settings
 const keys = require('./keys')(OWN);
@@ -27,7 +30,7 @@ let view = { on: true, top: false, theme: 'system', updates: true };
 let win = null, tray = null, quitting = false, lastTray = null;
 
 // The page may only call these, only from the app's own window, and only opens links to these sites.
-const LINKS = ['claude.ai', 'chatgpt.com', 'openrouter.ai', 'console.anthropic.com', 'platform.openai.com', 'platform.claude.com', 'github.com', 'straategem.com'];
+const LINKS = ['claude.ai', 'chatgpt.com', 'openrouter.ai', 'console.anthropic.com', 'platform.openai.com', 'platform.claude.com', 'github.com', 'straategem.com', 'wedgetailai.app'];
 function openLink(url) { try { const u = new URL(url); if (u.protocol === 'https:' && LINKS.includes(u.hostname)) shell.openExternal(u.href); } catch { /* not a link */ } }
 const handle = (channel, f) => ipcMain.handle(channel, (e, ...a) => {
   if (!win || e.senderFrame !== win.webContents.mainFrame) throw new Error('Not allowed');
@@ -106,7 +109,7 @@ handle('theme:set', (_e, t) => setTheme(t));
 // Earlier versions had other names and kept their window settings under those.
 async function moveOldSettings() {
   const now = app.getPath('userData'), data = app.getPath('appData');
-  if (!app.isPackaged || now !== path.join(data, NAME)) return;
+  if (!app.isPackaged || now !== path.join(data, DATA)) return;
   for (const old of ['Wedgetail', 'AI Usage Meter']) for (const f of ['widget.json', 'autostart-off']) {
     const there = await fs.access(path.join(now, f)).then(() => true, () => false);
     if (!there) await fs.rename(path.join(data, old, f), path.join(now, f)).catch(() => {});
@@ -131,7 +134,7 @@ let updateSaid = '';
 function onUpdate(s) {
   win?.webContents.send('update', s);
   tray?.setContextMenu(buildTrayMenu());
-  if (s.status === 'ready' && updateSaid !== s.version) { updateSaid = s.version; notify(`Version ${s.version} is ready. Open Wedgetail and press Restart to update.`); }
+  if (s.status === 'ready' && updateSaid !== s.version) { updateSaid = s.version; notify(`Version ${s.version} is ready. Open Wedgetail AI and press Restart to update.`); }
 }
 function installUpdate() { quitting = true; updater.install(); }
 handle('update:get', () => ({ ...updater.state(), auto: view.updates !== false, current: app.getVersion() }));
