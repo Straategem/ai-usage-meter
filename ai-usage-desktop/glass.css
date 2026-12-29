@@ -1,21 +1,20 @@
-/* Frosted glass with rainbow accents, shared by the widget and the full meter. */
+/* Frosted glass in the colours of the feather. app.js draws the few facets: see facets(). */
 :root{
-  --bg:light-dark(#ffffff80,#ffffff14);--ink:light-dark(#15122b,#f8f6ff);--mut:light-dark(#454163,#cfcae6);
-  --panel:light-dark(#ffffff6b,#ffffff12);--line:light-dark(#15122b1f,#ffffff24);--track:light-dark(#15122b1f,#ffffff29);
-  --warn:light-dark(#8f4f00,#ffd166);--crit:light-dark(#c0104c,#ff7a96);
-  --rb:linear-gradient(90deg,#22d3ee,#6366f1 25%,#a855f7 45%,#ec4899 65%,#fb923c 85%,#facc15);
-  /* How full: green when low, yellow in the middle, red from 90% */
-  --lv:#22c55e,#a3d92f 28%,#facc15 50%,#fb8c23 72%,#ef4444 90%;
-  --ok:light-dark(#7c3aed,#c4a5ff);--cc:#a855f7;--gpt:#06b6d4;--ant:#ec4899;--oai:#22d3ee;
-  --tint:light-dark(#f8f6ffbd,#14112694);
+  --ink:light-dark(#05294d,#f4f8fc);--mut:light-dark(#3d536c,#c3d0de);
+  --panel:light-dark(#ffffffb8,#0b2d4fb0);--line:light-dark(#05294d24,#ffffff26);--track:light-dark(#05294d17,#ffffff1f);
+  --solid:light-dark(#fff,#0f3459);--go:light-dark(#05294d,#ffd60a);--on:light-dark(#fff,#05294d);
+  --warn:light-dark(#8f4700,#ffc04d);--crit:light-dark(#b31b31,#ff8c97);
+  --ok:light-dark(#0b5394,#ffd60a);
+  --lv:#1a8f47,#b9cf24 28%,#ffd60a 50%,#f58423 72%,#c8283a 90%; /* the same scale as STOPS in app.js */
+  --tint:light-dark(#fbfcfeb8,#071f38c4);
 }
 html,body{background:transparent}
-.glass{position:relative;border-radius:8px;overflow:hidden;background:
-  radial-gradient(60% 42% at 0 0,#22d3ee3d,transparent),radial-gradient(60% 42% at 100% 8%,#ec489938,transparent),
-  radial-gradient(70% 45% at 100% 100%,#fb923c33,transparent),radial-gradient(70% 45% at 0 100%,#8b5cf640,transparent),var(--tint)}
-/* Thin rainbow edge */
+.glass{position:relative;border-radius:8px;overflow:hidden;background:var(--tint)}
+.glass::before{content:"";position:absolute;top:0;right:0;width:300px;height:150px;z-index:-1;background:var(--field);opacity:.16}
+.glass{isolation:isolate}
+/* Thin edge, in the same colours */
 .glass::after{content:"";position:absolute;inset:0;border-radius:8px;padding:1.5px;pointer-events:none;z-index:9;
-  background:conic-gradient(from 210deg,#22d3ee,#6366f1,#a855f7,#ec4899,#fb923c,#facc15,#34d399,#22d3ee);
+  background:conic-gradient(from 225deg,#1a8f47,#b9cf24,#ffd60a,#f58423,#c8283a,#1a8f47);
   -webkit-mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);opacity:.85}
 h1,h2,header b,#bar b,#hero h1,h2.g{font-family:"Outfit","DM Sans",system-ui,sans-serif!important;letter-spacing:-.01em}
 ::-webkit-scrollbar{width:8px}::-webkit-scrollbar-thumb{background:var(--line);border-radius:4px;border:2px solid transparent;background-clip:padding-box}::-webkit-scrollbar-track{background:transparent}

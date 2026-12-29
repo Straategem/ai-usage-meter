@@ -42,7 +42,7 @@ const resetsAt = t => { const d = daysTo(t); return 'Resets ' + (d <= 0 || t - D
 const hm = x => [x >= 60 ? Math.floor(x / 60) + ' hr' : '', x % 60 || x < 60 ? x % 60 + ' min' : ''].filter(Boolean).join(' ');
 
 // How full: the same green, yellow, red scale as --lv in glass.css, as a colour for 0 to 1.
-const STOPS = [[0, 34, 197, 94], [.28, 163, 217, 47], [.5, 250, 204, 21], [.72, 251, 140, 35], [.9, 239, 68, 68], [1, 239, 68, 68]];
+const STOPS = [[0, 26, 143, 71], [.28, 185, 207, 36], [.5, 255, 214, 10], [.72, 245, 132, 35], [.9, 200, 40, 58], [1, 200, 40, 58]]; // the feather's own colours
 const heat = f => { f = Math.max(0, Math.min(1, f)); const i = Math.max(1, STOPS.findIndex(s => s[0] >= f)), a = STOPS[i - 1], b = STOPS[i], t = (f - a[0]) / (b[0] - a[0]); return 'rgb(' + [1, 2, 3].map(k => Math.round(a[k] + (b[k] - a[k]) * t)) + ')'; };
 const lvl = p => p >= cfg.crit ? 'crit' : p >= cfg.warn ? 'warn' : 'ok';
 // How far through its window a limit is, and whether the present pace would use it up before the reset.
@@ -137,8 +137,8 @@ function costCard() {
   const days = n => [...Array(n)].map((_, i) => perDay[dkey(Date.now() - i * DAY)]).filter(Boolean), sum = n => days(n).reduce((a, d) => a + d.cost, 0);
   const blank = [...new Set(days(14).flatMap(d => [...d.blank]))];
   if (!days(14).length) return '';
-  return `<div class="card cost" title="What this Claude Code use would cost at Anthropic's published API prices. An estimate in US dollars, not your bill."><div class="t"><span>Real-world cost</span><span>at API prices</span></div>
-    <div class="c">${[['today', 1], ['7 days', 7], ['14 days', 14]].map(([t, n]) => `<span><b>${usd2(sum(n))}</b> ${t}</span>`).join('')}</div>${blank.length ? `<div class="s">Leaves out ${esc(blank.join(', '))}: no price known yet.</div>` : ''}</div>`;
+  return `<div class="card tile" data-p="cost" tabindex="0"><span>Estimated cost today</span><b class="z">${usd2(sum(1))}</b>
+    ${tip('Real-world cost', usd2(sum(1)) + ' today', [['Last 7 days', usd2(sum(7))], ['Last 14 days', usd2(sum(14))]], "What this Claude Code use would cost at Anthropic's API prices. An estimate, not your bill." + (blank.length ? ` Leaves out ${blank.join(', ')}: no price known yet.` : ''))}</div>`;
 }
 
 // ---------- Claude sessions open on this computer ----------
@@ -151,12 +151,13 @@ function sessionList() {
   const line = (s, state, cls) => {
     const u = perSession.get(s.id), rate = u && cls ? sum(u, Date.now() - 5 * 6e4) / 5 : 0;
     const what = u ? [modelName(u.model), u.effort && u.effort + ' effort'].filter(Boolean).join(', ') : '';
-    const much = u ? tok(sum(u, start)) + ' tokens' + (rate >= 1 ? ', ' + tok(Math.round(rate)) + '/min' : '') : '';
-    return `<div class="ses ${cls}"><div class="t"><i></i><span title="${esc(s.name)}">${esc(s.name)}</span><b>${state}</b></div>${what || much ? `<div class="s"><span>${esc(what)}</span><span title="Since this 5-hour session began. Per minute is the last 5 minutes.">${much}</span></div>` : ''}</div>`;
+    const much = u ? tok(sum(u, start)) + ' tokens' + (rate >= 1 ? ', ' + tok(Math.round(rate)) + ' a minute' : '') : '';
+    return `<div class="ses ${cls}"><i></i><div><u>${esc(s.name)}</u>${[state, what, much].filter(Boolean).map(x => `<small>${esc(x)}</small>`).join('')}</div></div>`;
   };
-  const rows = [...on.map(s => line(s, 'Working', 'on')), ...wait.map(s => line(s, 'Waiting for you', ''))], more = rows.length - 4;
+  const rows = [...wait.map(s => line(s, 'Waiting for you', '')), ...on.map(s => line(s, 'Working', 'on'))], more = rows.length - 4;
   const rest = [more > 0 && more + ' more active', idle && `${idle} open but idle`].filter(Boolean).join(', ');
-  return `<div class="card runs">${rows.slice(0, 4).join('')}${rest || !rows.length ? `<div class="s idle"><span>${rows.length ? cap(rest) : 'Nothing running' + (rest ? ', ' + rest : '')}</span></div>` : ''}</div>`;
+  return `<div class="card tile${wait.length ? ' wait' : ''}" data-p="runs" tabindex="0"><span>${wait.length ? 'Waiting for you' : 'Running now'}</span><b class="z">${on.length ? `<i class="dot pulse" style="${beat()}"></i>` : ''}${many(wait.length || on.length, 'session')}</b>
+    <div class="more"><b>Claude on this computer</b>${rows.slice(0, 4).join('')}<em>${cap(rest || (rows.length ? 'Tokens are counted since this 5-hour session began.' : 'Nothing is open.'))}</em></div></div>`;
 }
 // Which of Claude's bars are being used now. A limit for one model only counts while that model runs.
 const inUse = l => working().length > 0 && (l.id === 'pl5h' || l.id === 'plwk' || (/^pl_/.test(l.id) && working().some(s => { const m = modelName(perSession.get(s.id)?.model).split(' ')[0]; return m && l.label.includes(m); })));
@@ -203,6 +204,14 @@ async function refresh(force) {
 // ---------- drawing ----------
 const limitsOf = k => live(k) ? A[k].data.limits : [];
 const top = k => limitsOf(k).reduce((w, l) => !w || l.pct > w.pct ? l : w, null);
+// ---------- a hint of the feather in the logo: a few pale facets in the top corner ----------
+const tri = (pts, fill) => `<polygon points="${pts.map(p => p.map(n => +n.toFixed(2))).join(' ')}" fill="${fill}" stroke="${fill}" stroke-width=".3"/>`;
+const art = (w, h, body) => `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" preserveAspectRatio="none">${body}</svg>`)}")`;
+function facets() {
+  const f = [[[90, 0], [170, 0], [140, 62], .05], [[170, 0], [140, 62], [218, 84], .3], [[170, 0], [250, 0], [218, 84], .5], [[250, 0], [218, 84], [300, 58], .62], [[250, 0], [300, 0], [300, 58], .75], [[218, 84], [300, 58], [300, 150], .9]];
+  document.documentElement.style.setProperty('--field', art(300, 150, f.map(([p, q, r, x], i) => `<g opacity="${i % 2 ? .6 : 1}">${tri([p, q, r], heat(x))}</g>`).join('')));
+}
+facets();
 function ring(p) {
   const at = x => { const a = x * 2 * Math.PI - Math.PI / 2; return [60 + 50 * Math.cos(a), 60 + 50 * Math.sin(a)]; };
   const dot = x => { const [cx, cy] = at(x); return `<circle cx="${cx}" cy="${cy}" r="7" fill="${heat(x)}"/>`; };
@@ -211,12 +220,14 @@ function ring(p) {
   if (f > 0) { for (let i = 0; i < n; i++) arc += `<path d="M${at(i / n * f)}A50 50 0 0 1 ${at(Math.min(f, (i + 1.3) / n * f))}" fill="none" stroke="${heat((i + .5) / n * f)}" stroke-width="14"/>`; arc += dot(f); }
   return `<svg viewBox="0 0 120 120" role="img" aria-label="${p == null ? 'No reading' : Math.round(p) + ' percent used'}"><circle cx="60" cy="60" r="50" fill="none" stroke="var(--track)" stroke-width="14"/><g>${arc}</g><text x="60" y="70" text-anchor="middle">${p == null ? '–' : Math.round(p) + '%'}</text></svg>`;
 }
+// The hover card for one thing: a small heading, the main figure, pairs of facts and a closing note.
+const tip = (head, main, rows, foot) => `<div class="more"><b>${esc(head)}</b><strong>${esc(main)}</strong>${rows.filter(Boolean).map(([a, b]) => `<span>${esc(a)}</span><span>${esc(b)}</span>`).join('')}${foot ? `<em>${esc(foot)}</em>` : ''}</div>`;
 const full = p => Math.max(1, Math.min(100, p));
 function row(l) {
-  const f = through(l), left = l.text || (l.reset ? resetsAt(l.reset) : l.pct ? '' : 'Not started'), right = l.text && l.reset ? resetsAt(l.reset) : nowAt(l);
-  return `<div class="r ${lvl(l.pct)}"><div class="t"><span>${esc(l.label)}</span><span>${Math.round(l.pct)}%</span></div>
+  const f = through(l);
+  return `<div class="card r ${lvl(l.pct)}" data-p="l-${esc(l.id)}" tabindex="0"><div class="t"><span>${esc(l.label)}</span><span class="z">${Math.round(l.pct)}%</span></div>
     <div class="b"><i${inUse(l) ? ' class="pulse"' : ''} style="${beat()};width:${Math.min(100, l.pct)}%;background-size:${1e4 / full(l.pct)}% 100%"></i>${f != null ? `<u style="left:${f * 100}%"></u>` : ''}</div>
-    <div class="s"><span>${esc(left)}</span><span>${esc(right)}</span></div>${l.detail ? `<div class="s">${esc(l.detail)}</div>` : ''}</div>`;
+    ${tip(l.label, Math.max(0, Math.round(100 - l.pct)) + '% left', [l.text && ['Used', l.text], l.reset ? ['Resets', cap(resetsAt(l.reset).replace('Resets ', ''))] : !l.text && !l.pct && ['Resets', 'Not started'], l.reset && ['Time to go', until(l.reset)], f != null && ['Time gone', nowAt(l).replace('Now: ', '')], tooFast(l) && ['At this pace', 'Runs out early']], l.detail)}</div>`;
 }
 // What one day's bar shows when the mouse is over it.
 function dayTip(t, x, f, unit, mean) {
@@ -228,24 +239,23 @@ function dayTip(t, x, f, unit, mean) {
     rows.push(['Busiest hour', hr(h) + ' to ' + hr(h + 1)]);
   }
   if (x && mean) { const r = x / mean; rows.push(['Against average', r >= 1.95 ? r.toFixed(1) + ' times' : Math.abs(r - 1) < .05 ? 'about the same' : Math.round(Math.abs(r - 1) * 100) + '% ' + (r > 1 ? 'more' : 'less')]); }
-  return `<b>${wkday(t)}, ${date(t)}</b><strong>${x ? f(x) + unit : 'Nothing used'}</strong>${rows.filter(Boolean).map(([a, b]) => `<span>${esc(a)}</span><span>${esc(b)}</span>`).join('')}`;
+  return tip(`${wkday(t)}, ${date(t)}`, x ? f(x) + unit : 'Nothing used', rows);
 }
-let hot = -1; // the bar under the mouse, kept through a redraw
-const setHot = i => { if (i === hot) return; hot = i; document.querySelectorAll('.day').forEach((d, n) => d.classList.toggle('hot', n === i)); };
-$('view').addEventListener('mousemove', e => { const d = e.target.closest('.day'); setHot(d ? [...d.parentNode.children].indexOf(d) : -1); });
-$('view').addEventListener('mouseleave', () => setHot(-1));
 function chart(days, f, unit) {
   const v = [...Array(14)].map((_, i) => days[dkey(Date.now() - (13 - i) * DAY)] || 0), max = Math.max(...v, 0);
   if (!max) return '';
   const used = v.filter(Boolean), mean = used.length > 1 ? used.reduce((a, b) => a + b) / used.length : 0; // days with any use
-  return `<div class="chart"><div class="s"><span>${f(v[13])}${unit} today</span><span>14 days, peak ${f(max)}</span></div>
-    <div class="plot" role="img" aria-label="Daily use, last 14 days, peak ${f(max)}">${v.map((x, i) => `<div class="day${i === hot ? ' hot' : ''}"><i style="height:${x / max * 100}%;background-size:100% ${x ? max / x * 100 : 1e5}%"></i><div class="tip" style="left:clamp(0px,${(i + .5) / 14 * 100}% - 115px,100% - 230px)">${dayTip(Date.now() - (13 - i) * DAY, x, f, unit, mean)}</div></div>`).join('')}</div></div>`;
+  return `<div class="chart"><div class="s"><span>${f(v[13])}${unit} today</span><span>14 days</span></div>
+    <div class="plot" role="img" aria-label="Daily use, last 14 days, peak ${f(max)}">${v.map((x, i) => `<div class="day" data-p="d${i}"><i style="height:${x / max * 100}%;background-size:100% ${x ? max / x * 100 : 1e5}%"></i>${dayTip(Date.now() - (13 - i) * DAY, x, f, unit, mean)}</div>`).join('')}</div></div>`;
 }
+// The one line under each tab, and what its hover card adds.
 const HINT = {
-  claude: `Cost is an estimate, not your bill. Duet credit, holiday usage and limit resets are only on <a href="https://claude.ai/settings/usage" target="_blank">Claude's usage page</a>.`,
-  gemini: () => `Read ${ago(A.gemini.at)}. Gemini is only checked when you open this tab or press refresh, because Google hasn't clearly allowed background checks.`,
-  chatgpt: plan => /plus|pro|business/i.test(plan) ? '' : `This is your Codex allowance, the only usage OpenAI reports to other apps. On ${esc(cap(plan) || 'this')} plans it may not include ordinary chats: see Settings, then Usage in <a href="https://chatgpt.com/" target="_blank">ChatGPT</a>.`,
+  claude: () => ['<a href="https://claude.ai/settings/usage" target="_blank">Open Claude\'s usage page</a>', 'Duet credit, holiday usage and limit resets are only shown there.'],
+  gemini: () => ['Read ' + ago(A.gemini.at), "Gemini is only checked when you open this tab or press refresh, because Google hasn't clearly allowed background checks."],
+  chatgpt: plan => ['Codex allowance only. <a href="https://chatgpt.com/" target="_blank">Open ChatGPT</a>', 'This is the only usage OpenAI reports to other apps.' + (/plus|pro|business/i.test(plan) ? '' : ` On ${cap(plan) || 'this'} plans it may not include ordinary chats: see Settings, then Usage in ChatGPT.`)],
+  gapi: () => ['<a href="https://aistudio.google.com/spend" target="_blank">See your spend in Google AI Studio</a>', "Google counts these a few minutes late, and doesn't share spend or credit with other apps."],
 };
+const hintLine = (k, plan) => { const h = HINT[k]?.(plan); return h ? `<p class="hint" data-p="hint">${h[0]}<span class="more"><em>${esc(h[1])}</em></span></p>` : ''; };
 function appView(k) {
   const a = A[k], app = APPS[k];
   if (!live(k)) return setup(k);
@@ -255,22 +265,22 @@ function appView(k) {
   const head = l === 'crit' ? 'Almost out' : l === 'warn' ? 'Getting close' : fast ? 'Using it quickly' : 'On track';
   const say = l !== 'ok' ? `${w.label}: ${Math.max(0, Math.round(100 - w.pct))}% left${w.reset ? ', resets in ' + until(w.reset) : ''}.`
     : fast ? `At this pace ${fast.label.toLowerCase()} runs out before it resets.` : main ? `You should reach ${whichReset(main)} reset with room to spare.` : w?.pct ? 'Plenty left.' : 'Nothing used yet.';
-  const hint = typeof HINT[k] === 'function' ? HINT[k](plan) : HINT[k];
-  return `<div class="hero${k === 'claude' && w && inUse(w) ? ' pulse' : ''}" style="--d:-${Date.now() % 2800}ms">${ring(w?.pct)}<div>${plan ? `<span class="plan">${esc(cap(plan))} plan</span>` : ''}<h1>${head}</h1><p>${esc(say)}</p></div></div>
-    <div class="card">${limits.map(row).join('')}</div>
-    ${k === 'claude' ? sessionList() + costCard() : ''}
+  return `<div class="hero${k === 'claude' && w && inUse(w) ? ' pulse' : ''}" data-p="hero" style="--d:-${Date.now() % 2800}ms"><div class="z">${ring(w?.pct)}</div><div><h1>${head}</h1><p>${esc(say)}</p></div>
+    ${tip(APPS[k].name + (plan ? ', ' + cap(plan) + ' plan' : ''), w ? w.label + ' is the fullest' : 'Nothing used yet', [w && ['Left', Math.max(0, Math.round(100 - w.pct)) + '%'], w?.reset && ['Resets', cap(resetsAt(w.reset).replace('Resets ', ''))], ['Last read', ago(a.at)]])}</div>
+    <div class="rows">${limits.map(row).join('')}</div>
+    ${k === 'claude' ? `<div class="tiles">${sessionList()}${costCard()}</div>` : ''}
     ${k === 'claude' && tokens ? chart(tokens, tok, ' tokens') : a.data.days ? chart(a.data.days, usd, '') : ''}
-    ${hint ? `<p class="hint">${hint}</p>` : ''}${app.key ? `<p class="hint"><button data-key="${k}">Change key or budget</button></p>` : ''}`;
+    ${hintLine(k, plan)}${app.key ? `<p class="hint"><button data-key="${k}">Change key or budget</button></p>` : ''}`;
 }
 // The Gemini API has no limit to fill, so its tab counts instead.
 const many = (n, what) => `${n.toLocaleString('en-US')} ${what}${n === 1 ? '' : 's'}`;
 function countsView({ models, days, project }) {
   const d = days[dkey(Date.now())] || { req: 0, in: 0, out: 0 }, kind = Object.values(days).some(x => x.out) ? 'out' : 'req';
-  const rows = models.slice(0, 6).map(m => `<div class="r"><div class="t"><span>${esc(m.model)}</span><span>${m.req.toLocaleString('en-US')}</span></div><div class="s"><span>${tok(m.in)} tokens in, ${tok(m.out)} out</span><span>${m.today.toLocaleString('en-US')} today</span></div></div>`).join('');
+  const rows = models.slice(0, 6).map((m, i) => `<div class="card r" data-p="m${i}" tabindex="0"><div class="t"><span>${esc(m.model)}</span><span class="z">${m.req.toLocaleString('en-US')}</span></div>${tip(m.model, many(m.req, 'request'), [['Today', m.today.toLocaleString('en-US')], ['Tokens in', tok(m.in)], ['Tokens out', tok(m.out)]], 'Last 14 days')}</div>`).join('');
   return `<div class="hero"><div><span class="plan">${esc(project)}</span><h1>${many(d.req, 'request')} today</h1><p>${tok(d.in)} tokens in, ${tok(d.out)} tokens out.</p></div></div>
-    <div class="card">${rows ? `<div class="s"><span>Last 14 days</span><span>Requests</span></div>${rows}` : '<div class="r"><div class="t"><span>No use in the last 14 days</span></div></div>'}${models.length > 6 ? `<div class="s">${many(models.length - 6, 'more model')}</div>` : ''}</div>
+    <div class="rows">${rows ? `<div class="s"><span>Last 14 days</span><span>Requests</span></div>${rows}` : '<div class="card r"><div class="t"><span>No use in the last 14 days</span></div></div>'}${models.length > 6 ? `<div class="s">${many(models.length - 6, 'more model')}</div>` : ''}</div>
     ${chart(Object.fromEntries(Object.entries(days).map(([t, x]) => [t, x[kind]])), v => kind === 'out' ? tok(v) + ' tokens out' : many(v, 'request'), '')}
-    <p class="hint">Google counts these a few minutes late. It doesn't share spend or credit with other apps: see <a href="https://aistudio.google.com/spend" target="_blank">your spend in Google AI Studio</a>.</p>
+    ${hintLine('gapi')}
     <p class="hint"><button data-project="">Change project</button></p>`;
 }
 let editKey = '';
@@ -297,7 +307,7 @@ const keyForm = k => `<form class="setup" data-form="${k}"><h1>${cfg[k].key ? AP
 
 const status = k => { const a = A[k]; return live(k) ? 'Connected' + (a.data.plan ? ', ' + cap(a.data.plan) + ' plan' : '') : a.code === 'missing' ? `Needs ${APPS[k].tool}` : a.err || (APPS[k].manual && !a.tried ? 'Read when you open its tab' : 'Checking…'); };
 const appsView = () => `<h2 class="view-t">Add or remove apps</h2><div class="card">${Object.entries(APPS).map(([k, v]) => { const on = cfg.apps.includes(k);
-  return `<div class="app">${logo(k)}<div><b>${v.name}</b><span>${esc(on ? status(k) : v.by)}</span></div>${on ? `<button data-remove="${k}" aria-label="Remove ${v.name}">Remove</button>` : `<button class="go" data-add="${k}" aria-label="Add ${v.name}">Add</button>`}</div>`; }).join('')}</div>
+  return `<div class="app" data-p="a-${k}">${logo(k)}<div><b>${v.name}</b><span>${esc(on ? status(k) : v.by)}</span></div>${on ? `<button data-remove="${k}" aria-label="Remove ${v.name}">Remove</button>` : `<button class="go" data-add="${k}" aria-label="Add ${v.name}">Add</button>`}</div>`; }).join('')}</div>
   <p class="hint">Removing an app stops tracking it and deletes any key you saved for it here. Your account isn't touched.</p>`;
 const settingsView = () => `<h2 class="view-t">Settings</h2><div class="card">
   <div class="f"><label for="theme">Colours</label><select id="theme"><option value="system">Match Windows</option><option value="light">Light</option><option value="dark">Dark</option></select></div>
@@ -312,8 +322,8 @@ const settingsView = () => `<h2 class="view-t">Settings</h2><div class="card">
 
 function render(force) {
   if (!['+', 'set'].includes(view) && !cfg.apps.includes(view)) view = cfg.apps[0] || '+';
-  $('tabs').innerHTML = cfg.apps.map(k => { const w = top(k); return `<button role="tab" data-view="${k}" aria-selected="${view === k}">${logo(k)}${APPS[k].name}<i${k === 'claude' && working().length ? ' class="pulse"' : ''} style="${beat()};${w ? 'background:' + heat(w.pct / 100) : ''}"></i></button>`; }).join('')
-    + `<button class="add" data-view="+" aria-label="Add or remove apps" title="Add or remove apps" role="tab" aria-selected="${view === '+'}"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>`;
+  $('tabs').innerHTML = cfg.apps.map(k => { const w = top(k); return `<button role="tab" data-view="${k}" data-p="t-${k}" aria-label="${APPS[k].name}${w ? `, ${Math.round(w.pct)}% used` : ''}" aria-selected="${view === k}">${logo(k)}${view === k ? APPS[k].name : ''}<i${k === 'claude' && working().length ? ' class="pulse"' : ''} style="${beat()};${w ? 'background:' + heat(w.pct / 100) : ''}"></i>${view === k ? '' : tip(APPS[k].name, w ? Math.round(w.pct) + '% used' : status(k), [w && ['Fullest limit', w.label], w?.reset && ['Resets', cap(resetsAt(w.reset).replace('Resets ', ''))]])}</button>`; }).join('')
+    + `<button class="add" data-view="+" data-p="t-add" aria-label="Add or remove apps" title="Add or remove apps" role="tab" aria-selected="${view === '+'}"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>`;
   $('bSet').setAttribute('aria-pressed', view === 'set');
   $('upd').textContent = busy && !lastAt ? 'Loading…' : lastAt ? 'Updated ' + ago(lastAt) : '';
   // A background refresh must not wipe a form someone is filling in.
@@ -324,6 +334,7 @@ function render(force) {
     if (view === 'set') showUpdate();
     if (view === 'set') W.theme().then(t => { if ($('theme')) $('theme').value = t; });
   }
+  relift();
   fit();
 }
 async function showUpdate() {
@@ -340,8 +351,44 @@ async function showUpdate() {
 function fit() { requestAnimationFrame(() => W.size(Math.ceil($('app').scrollHeight))); }
 new ResizeObserver(fit).observe($('view')); document.fonts?.ready.then(fit);
 
+// ---------- hovering ----------
+// Anything marked data-p tilts towards the mouse and stands out. If it holds a .more, that shows in the hover card.
+let up = null, box = null, mouse = null;
+const pop = $('pop');
+function lift(el, at) {
+  if (el !== up) {
+    up?.classList.remove('up'); up = el;
+    const more = el?.querySelector(':scope > .more');
+    if (el) { box = el.getBoundingClientRect(); el.classList.add('up'); }
+    pop.classList.toggle('on', !!more);
+    if (more) {
+      pop.innerHTML = more.innerHTML;
+      const w = pop.offsetWidth, h = pop.offsetHeight, W0 = innerWidth, H0 = innerHeight, gap = 12;
+      const over = box.top - h - gap, under = box.bottom + gap, below = over < 8 && under + h <= H0 - 8;
+      pop.style.left = Math.max(12, Math.min(W0 - w - 12, box.left + box.width / 2 - w / 2)) + 'px';
+      pop.style.top = (below ? under : Math.max(8, over)) + 'px';
+    }
+  }
+  if (el) {
+    const x = at ? (at.x - box.left) / box.width - .5 : 0, y = at ? (at.y - box.top) / box.height - .5 : 0;
+    el.style.setProperty('--ry', (x * 12).toFixed(1) + 'deg'); el.style.setProperty('--rx', (-y * 16).toFixed(1) + 'deg');
+  }
+}
+// A redraw replaces what was lifted, so lift its replacement at once.
+function relift() {
+  if (!up || up.isConnected) return;
+  const same = document.querySelector(`[data-p="${CSS.escape(up.dataset.p)}"]`);
+  up = null; lift(same, mouse);
+}
+$('app').addEventListener('mousemove', e => { mouse = { x: e.clientX, y: e.clientY }; lift(e.target.closest('[data-p]'), mouse); });
+document.documentElement.addEventListener('mouseleave', () => { mouse = null; lift(null); });
+$('app').addEventListener('scroll', () => lift(null));
+$('app').addEventListener('focusin', e => { if (e.target.matches(':focus-visible')) { mouse = null; lift(e.target.closest('[data-p]')); } });
+$('app').addEventListener('focusout', () => { if (!mouse) lift(null); });
+addEventListener('keydown', e => { if (e.key === 'Escape') lift(null); });
+
 // ---------- clicks ----------
-const show = v => { view = v; hot = -1; editKey = ''; $('note').textContent = ''; $('app').scrollTop = 0; try { localStorage.setItem('tab', v); } catch { /* not saved */ } render(true); openManual(v); };
+const show = v => { view = v; lift(null); editKey = ''; $('note').textContent = ''; $('app').scrollTop = 0; try { localStorage.setItem('tab', v); } catch { /* not saved */ } render(true); openManual(v); };
 // Reads an app that is never read in the background, at most once a minute.
 const openManual = k => { if (APPS[k]?.manual && Date.now() - A[k].tried > 60e3) readApp(k, true).then(() => { render(); alerts(); tray(); }); };
 $('app').addEventListener('click', async e => {

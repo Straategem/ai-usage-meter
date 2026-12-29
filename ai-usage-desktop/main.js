@@ -30,7 +30,7 @@ let view = { on: true, top: false, theme: 'system', updates: true };
 let win = null, tray = null, quitting = false, lastTray = null;
 
 // The page may only call these, only from the app's own window, and only opens links to these sites.
-const LINKS = ['claude.ai', 'chatgpt.com', 'openrouter.ai', 'console.anthropic.com', 'platform.openai.com', 'platform.claude.com', 'aistudio.google.com', 'console.cloud.google.com', 'github.com', 'straategem.com', 'wedgetailai.app'];
+const LINKS = ['claude.ai', 'chatgpt.com', 'openrouter.ai', 'console.anthropic.com', 'platform.openai.com', 'platform.claude.com', 'aistudio.google.com', 'console.cloud.google.com', 'github.com', 'straategem.com', 'wedgetailai.app', 'ko-fi.com'];
 function openLink(url) { try { const u = new URL(url); if (u.protocol === 'https:' && LINKS.includes(u.hostname)) shell.openExternal(u.href); } catch { /* not a link */ } }
 const handle = (channel, f) => ipcMain.handle(channel, (e, ...a) => {
   if (!win || e.senderFrame !== win.webContents.mainFrame) throw new Error('Not allowed');
@@ -40,7 +40,7 @@ const handle = (channel, f) => ipcMain.handle(channel, (e, ...a) => {
 // ---------- the window ----------
 // There is one. It sits on the desktop behind everything else, comes forward when clicked or opened
 // from the tray, and drops back once another window is in use, unless it is set to float on top.
-const WIDTH = 400;
+const WIDTH = 420;
 const viewFile = () => path.join(app.getPath('userData'), 'widget.json');
 const saveView = () => fs.writeFile(viewFile(), JSON.stringify(view)).catch(e => console.error(e));
 
