@@ -2,6 +2,7 @@
 // This is the one reader that handles a sign-in pass. Google's own tool, gcloud, holds the sign-in and hands over
 // an access token that lasts about an hour. It is used for these requests to Google and is never saved or shown.
 // Google has no way for other apps to read spend or remaining credit, so there are no amounts of money here.
+const body = require('./body');
 const DAY = 864e5, HOST = 'https://monitoring.googleapis.com';
 const Q = n => `quota/${n}/usage`;
 // Each paid or free tier has its own counters, and a project is only ever on one tier at a time.
@@ -18,7 +19,7 @@ const dkey = t => { const d = new Date(t); return d.getFullYear() + '-' + String
 
 // answers: [{ kind: 'req' | 'in' | 'out', series: timeSeries from Google }], one for each counter.
 function parseGapi(answers, now = Date.now()) {
-  const models = {}, days = {}, today = dkey(now);
+  const models = Object.create(null), days = Object.create(null), today = dkey(now);
   for (const { kind, series } of answers) {
     // One counter can be reported once for each limit it counts towards. Those are the same requests, so take the highest.
     const best = new Map();
@@ -68,7 +69,7 @@ async function readGapi(run, project, now = Date.now()) {
   const get = async (type, kind) => {
     const headers = { authorization: 'Bearer ' + pass, ...(asProject && { 'x-goog-user-project': project }) };
     const r = await fetch(address(project, type, kind, now), { headers, redirect: 'error', signal: AbortSignal.timeout(25000) });
-    return { status: r.status, body: await r.json().catch(() => ({})) };
+    return { status: r.status, body: await body(r).then(JSON.parse).catch(() => ({})) };
   };
   const check = ({ status, body }) => {
     if (status === 200) return body.timeSeries || [];

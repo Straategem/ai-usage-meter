@@ -3,6 +3,7 @@ const { app, BrowserWindow, Tray, Menu, Notification, nativeImage, ipcMain, shel
 const path = require('path');
 const fs = require('fs/promises');
 const os = require('os');
+const { pathToFileURL } = require('url');
 const { SERVICES, signIn, sane } = require('./limits');
 const updater = require('./updater');
 const { readUsage } = require('./usage');
@@ -13,6 +14,7 @@ const files = require('./files');
 // The folder keeps the name it had before 1.8: it holds what Windows needs to unlock the saved API keys.
 const DATA = 'Wedgetail AI usage tracker';
 if (app.isPackaged) app.setPath('userData', path.join(app.getPath('appData'), DATA));
+app.enableSandbox(); // for every page, whatever its own settings say
 if (!app.requestSingleInstanceLock()) { app.quit(); return; }
 // The id and the settings folder keep the app's first name, so updates replace it and settings carry over.
 app.setAppUserModelId('local.aiusage.meter'); // Windows needs this for notifications
@@ -32,6 +34,8 @@ let win = null, tray = null, quitting = false, lastTray = null;
 
 // The page may only call these, only from the app's own window, and only opens links to these sites.
 const LINKS = ['claude.ai', 'chatgpt.com', 'openrouter.ai', 'console.anthropic.com', 'platform.openai.com', 'platform.claude.com', 'aistudio.google.com', 'console.cloud.google.com', 'github.com', 'straategem.com', 'wedgetailai.app', 'ko-fi.com'];
+const HERE = pathToFileURL(__dirname + path.sep).href;
+const ownFile = url => /^data:/.test(url) || (!app.isPackaged && /^devtools:/.test(url)) || new URL(url).href.toLowerCase().startsWith(HERE.toLowerCase());
 function openLink(url) { try { const u = new URL(url); if (u.protocol === 'https:' && LINKS.includes(u.hostname)) shell.openExternal(u.href); } catch { /* not a link */ } }
 const handle = (channel, f) => ipcMain.handle(channel, (e, ...a) => {
   if (!win || e.senderFrame !== win.webContents.mainFrame) throw new Error('Not allowed');
@@ -80,7 +84,7 @@ function createWindow() {
   const w = win = new BrowserWindow({
     ...spot(420), show: false, frame: false, transparent: true, hasShadow: true, resizable: false, minimizable: false,
     maximizable: false, fullscreenable: false, skipTaskbar: true, title: NAME, icon: ICON,
-    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, webviewTag: false, spellcheck: false },
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, webviewTag: false, spellcheck: false, devTools: !app.isPackaged },
   });
   glass(w);
   w.loadFile(path.join(__dirname, 'index.html'));
@@ -158,7 +162,7 @@ function onUpdate(s) {
   tray?.setContextMenu(buildTrayMenu());
   if (s.status === 'ready' && updateSaid !== s.version) { updateSaid = s.version; notify(`Version ${s.version} is ready. Open Wedgetail AI and press Restart to update.`); }
 }
-function installUpdate() { quitting = true; updater.install(); }
+function installUpdate(reopen = true) { quitting = true; const going = updater.install(reopen); if (!going) quitting = false; return going; }
 handle('update:get', () => ({ ...updater.state(), auto: view.updates !== false, current: app.getVersion() }));
 handle('update:check', () => updater.check());
 handle('update:install', () => { if (updater.state().status === 'ready') installUpdate(); });
@@ -179,8 +183,8 @@ function buildTrayMenu() {
     { label: 'Start with Windows', type: 'checkbox', checked: login,
       click: mi => setAutostart(mi.checked) },
     { label: 'Version ' + app.getVersion(), enabled: false },
-    ...(updater.state().status === 'ready' ? [{ label: `Restart to update to ${updater.state().version}`, click: installUpdate }] : []),
-    { label: 'Quit', click: () => { quitting = true; app.quit(); } },
+    ...(updater.state().status === 'ready' ? [{ label: `Restart to update to ${updater.state().version}`, click: () => installUpdate() }] : []),
+    { label: 'Quit', click: () => { if (view.updates === false || !installUpdate(false)) { quitting = true; app.quit(); } } },
   ]);
 }
 
@@ -266,7 +270,7 @@ app.whenReady().then(async () => {
   // The page has no business on the network or with the camera, microphone and so on: everything it needs is on disk.
   session.defaultSession.setPermissionRequestHandler((_w, _p, answer) => answer(false));
   session.defaultSession.setPermissionCheckHandler(() => false);
-  session.defaultSession.webRequest.onBeforeRequest((d, go) => go({ cancel: !/^(file|data|devtools|blob):/.test(d.url) }));
+  session.defaultSession.webRequest.onBeforeRequest((d, go) => go({ cancel: !ownFile(d.url) }));
   Menu.setApplicationMenu(null); // the built-in one has shortcuts that reload the page or open developer tools
   await moveOldSettings();
   await keys.move().catch(e => console.error(e));

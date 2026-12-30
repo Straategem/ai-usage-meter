@@ -1,6 +1,17 @@
 # Backlog
 Working list. Newest state first; nothing here is a promise.
 
+## Done in 0.9.5
+- Security review by two separate AI reviewers and the fixes that came from it
+- Updates must be signed by the project's own key, and are checked again just before they are installed
+- Installs only for the person installing it; never asks for administrator rights
+- Limits on how much a tool or website can send; runaway tools are stopped at once
+- Tools are found in the same order Windows uses, and never through a relative folder
+- An invalid API key can no longer be quoted in an error
+- Links in the Claude log folder are not followed
+- The daily check no longer posts anything a tool wrote; its building blocks are pinned to exact versions
+- Support and Report a bug links
+
 ## Done in 0.9.4
 - Drag bar at the top; the whole header, tab gaps and footer drag the window
 - Quick flicks now grab the window every time (Windows used to lose them if the mouse left the bar within about 50 ms)
@@ -19,7 +30,7 @@ Working list. Newest state first; nothing here is a promise.
 - Screen reader check of every tab
 
 ## Parked
-- Code signing: needs a paid certificate in the owner's name
+- Windows code signing: needs a paid certificate in the owner's name
 - Mac, Linux, iPhone and iPad: need those devices, and an Apple developer account
 - Copilot, Grok and Gemini API with real accounts: none to test with here
 - ChatGPT's ordinary chat limits: OpenAI does not share them with other apps

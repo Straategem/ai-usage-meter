@@ -11,6 +11,7 @@ const WIN = process.platform === 'win32';
 // Windows' own programs by full path, so nothing else with the same name can run in their place.
 const SYS = f => path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', f);
 const fail = (code, message) => Object.assign(new Error(message), { code });
+const MOST = 8 << 20; // no real answer comes near 8 MB, so more than that is a fault and is cut off
 
 // ---------- finding the tools ----------
 // The user's saved Path as well as this process's own, so a tool installed while the app runs is found.
@@ -27,8 +28,10 @@ function savedPath() {
 }
 function onPath(name) {
   const dirs = [...(process.env.PATH || '').split(path.delimiter).filter(Boolean), ...savedPath()];
-  for (const ext of WIN ? ['.exe', '.cmd'] : ['']) for (const d of dirs) {
-    const p = path.join(d.replace(/^"|"$/g, ''), name + ext);
+  for (const d of dirs) for (const ext of WIN ? ['.exe', '.cmd'] : ['']) {
+    const dir = d.replace(/^"|"$/g, '');
+    if (!path.isAbsolute(dir)) continue; // a relative one would mean whatever folder the app happens to be in
+    const p = path.join(dir, name + ext);
     if (fs.existsSync(p)) return p;
   }
   return null;
@@ -56,8 +59,8 @@ function findCopilot() {
   const mods = path.join(path.dirname(found), 'node_modules', '@github'), arch = `copilot-win32-${process.arch}`;
   return [path.join(mods, 'copilot', 'node_modules', '@github', arch, 'copilot.exe'), path.join(mods, arch, 'copilot.exe')].find(p => fs.existsSync(p)) || found;
 }
-const findGrok = () => onPath('grok') || inHome('.grok', 'bin', WIN ? 'grok.exe' : 'grok') || inHome('.local', 'bin', WIN ? 'grok.exe' : 'grok');
-const findGemini = () => onPath('agy') || (WIN ? [path.join(process.env.LOCALAPPDATA || '', 'agy', 'bin', 'agy.exe')].find(p => fs.existsSync(p)) || null : null);
+const findGrok = () => inHome('.grok', 'bin', WIN ? 'grok.exe' : 'grok') || inHome('.local', 'bin', WIN ? 'grok.exe' : 'grok') || onPath('grok');
+const findGemini = () => (WIN && [path.join(process.env.LOCALAPPDATA || '', 'agy', 'bin', 'agy.exe')].find(p => path.isAbsolute(p) && fs.existsSync(p))) || onPath('agy');
 
 // ---------- one short conversation over stdin/stdout, one JSON object per line,
 // or with a Content-Length header before each (framed) ----------
@@ -70,7 +73,7 @@ function talk(exe, args, { cwd, env, first, onMessage, framed, timeout = 30000 }
       if (done) return;
       done = true; clearTimeout(timer);
       child.stdin.end();
-      setTimeout(() => { if (child.exitCode === null) kill(child, shell); }, 1500);
+      setTimeout(() => { if (child.exitCode === null) kill(child, shell); }, err ? 0 : 1500); // a good answer earns a moment to close by itself
       if (err) reject(err); else resolve(value);
     };
     const timer = setTimeout(() => finish(fail('timeout', 'No answer in time')), timeout);
@@ -80,7 +83,10 @@ function talk(exe, args, { cwd, env, first, onMessage, framed, timeout = 30000 }
     child.on('error', e => finish(fail('failed', e.message)));
     child.on('exit', () => finish(fail('failed', 'Stopped without an answer')));
     if (!framed) child.stdout.setEncoding('utf8');
+    let size = 0;
     child.stdout.on('data', d => {
+      if (done) return;
+      if ((size += d.length) > MOST) return finish(fail('failed', 'It sent far too much'));
       if (framed) {
         buf = Buffer.concat([buf, d]);
         for (let i; (i = buf.indexOf('\r\n\r\n')) >= 0;) {
@@ -114,7 +120,9 @@ function ask(exe, args, { cwd, env, timeout = 30000 }) {
     const child = spawn(shell ? `"${exe}"` : exe, args, { cwd, env: { ...process.env, ...env }, shell, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
     let out = '', err = '';
     const timer = setTimeout(() => { kill(child, shell); reject(fail('timeout', 'No answer in time')); }, timeout);
-    child.stdout.on('data', d => { out += d; }); child.stderr.on('data', d => { err += d; });
+    let size = 0;
+    const more = d => { if ((size += d.length) <= MOST) return true; clearTimeout(timer); kill(child, shell); reject(fail('failed', 'It sent far too much')); return false; };
+    child.stdout.on('data', d => { if (more(d)) out += d; }); child.stderr.on('data', d => { if (more(d)) err += d; });
     child.on('error', e => { clearTimeout(timer); reject(fail('failed', e.message)); });
     child.on('close', code => {
       clearTimeout(timer);
@@ -329,4 +337,4 @@ function signIn(service) {
   spawn(`start "Sign in" "${exe}" ${login}`, { shell: true, windowsHide: true, stdio: 'ignore', detached: true }).unref();
 }
 
-module.exports = { SERVICES, signIn, sane, parseClaude, parseChatGPT, parseCopilot, parseGrok, parseGemini };
+module.exports = { SERVICES, signIn, sane, talk, ask, onPath, parseClaude, parseChatGPT, parseCopilot, parseGrok, parseGemini };

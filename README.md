@@ -101,7 +101,13 @@ To remove an app, press **+**, then **Remove**. This also deletes any key you sa
 
 Plan limits are read by running each AI company's own tool. Those tools handle their own sign-in and make their own connections under their makers' terms. Wedgetail never reads your passwords, and never reads those tools' sign-in tokens, with one exception: if you add Gemini API, it asks Google's own tool for a temporary access token, sends it only to Google to read your counts, and never saves it. One small file, [gapi.js](ai-usage-desktop/gapi.js), does this. As with any website, GitHub can see your IP address when the app looks for an update.
 
-**How it is locked down:** the window is sandboxed and cannot use the network at all; it can only ask for a short list of named things; links open only on known sites; and updates are checked against the release's published fingerprint before they are installed. The installer is not code-signed yet.
+**How it is locked down:** the window is sandboxed and cannot use the network at all; it can only ask for a short list of named things; links open only on known sites; and what it accepts from other tools and websites is limited in size and checked.
+
+**Updates must be signed.** From 0.9.5, the app only installs an update signed with the project's own key, which is kept off GitHub. The signature covers the version and the installer's fingerprint, and the file is checked again just before it runs, so a break-in at GitHub would not be enough to send you a fake one. This is separate from Windows code signing, which the installer does not have yet: that is why SmartScreen warns you when you install it by hand.
+
+**It only installs for you**, in your own programs folder, and never needs administrator rights.
+
+**How it is checked:** [security tests](ai-usage-desktop/checks/security.test.js) run with every change to the readers. Version 0.9.5 followed a review of the code by two AI reviewers working separately. That is not the same as a professional audit, and no app can promise to be unbreakable.
 
 Found a weakness? See [SECURITY.md](SECURITY.md).
 
@@ -121,9 +127,10 @@ npm start          # run the app
 npm test           # check the readers, settings files and forecasts
 npm run check      # check the AI tools installed on this computer
 npm run dist       # build the Windows installer into dist\
+npm run sign       # sign the update (needs the project's private key)
 ```
 
-To release a version, attach the `Setup` file, its `.blockmap` and `latest.yml` from `dist\` to the GitHub release. Installed apps find the update through `latest.yml`.
+To release a version, attach the `Setup` file, its `.blockmap` and `latest.yml` from `dist\` to the GitHub release. Run `npm run sign` first: installed apps find the update through `latest.yml` and refuse it without the signature. If you publish your own version, put your own public key in `signed.js`.
 
 ## Project layout
 
@@ -138,6 +145,8 @@ ai-usage-desktop/   Electron app
   files.js          saves settings files safely
   pace.js           works out when a limit will run out
   updater.js        updates from GitHub releases
+  signed.js         checks that an update was signed by the project
+  body.js           reads web replies, up to a limit
   checks/           sample answers and the daily check
   app.js, app.css   the page: tabs, add/remove, settings
   logos.js          company logos
@@ -152,6 +161,10 @@ Ideas, bug reports and code are all welcome, and you don't need to be a programm
 ## Disclaimer
 
 This is an independent project. It is not affiliated with, endorsed by or sponsored by Anthropic, OpenAI, Google, GitHub, xAI, OpenRouter or anyone else named here. Product names and logos are trademarks of their owners and are used only to identify the services. Logo files come from [Lobe Icons](https://github.com/lobehub/lobe-icons) (MIT License). The DM Sans and Outfit fonts are included under the SIL Open Font License.
+
+## Help
+
+For support, look through the [issues](../../issues) or [ask a question](../../issues/new/choose). Something broken? [Report a bug](../../issues/new?template=problem.yml).
 
 ## Who made this
 

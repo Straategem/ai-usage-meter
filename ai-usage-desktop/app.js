@@ -329,7 +329,8 @@ const settingsView = () => `<h2 class="view-t">Settings</h2><div class="card">
   <div class="f"><label for="boot">Start with Windows</label><select id="boot"><option value="1">On</option><option value="">Off</option></select></div>
   <div class="f"><label for="auto">Update by itself</label><select id="auto"><option value="1">On</option><option value="">Off</option></select></div>
   <div class="f"><span id="upsay" class="mut"></span><button id="upnow" data-check="1">Check now</button></div>
-  <div class="f"><span>Tracked apps</span><button data-view="+">Add or remove</button></div></div>
+  <div class="f"><span>Tracked apps</span><button data-view="+">Add or remove</button></div>
+  <div class="f"><span>Something wrong?</span><button data-bug="1" title="Opens the report form on GitHub. Nothing is sent until you submit it.">Report a bug</button></div></div>
   <p class="hint">To move the window, drag the bar at the top. Quit is in the tray icon's right-click menu.</p>
   <p class="hint">This is a beta. Claude is the best tested; the other AI apps have had little or no testing with real accounts, so please report anything that looks wrong.</p>
   <p class="hint">Private by design: a standalone app that collects no data about you. <a href="https://wedgetailai.app" target="_blank">Wedgetail AI</a> is open source, and <a href="https://github.com/Straategem/wedgetail-ai-usage-tracker/issues/new/choose" target="_blank">ideas for making it better</a> are welcome.</p>`;
@@ -428,6 +429,7 @@ $('app').addEventListener('click', async e => {
   if (d.key) { editKey = d.key; render(true); }
   if (d.get) W.getTool(d.get);
   if (d.check) W.checkUpdate();
+  if (d.bug) $('bug').click();
   if (d.install) W.installUpdate();
   if (d.in) { const r = await W.signIn(d.in); note(r.error || 'Finish signing in in the window that opened.'); }
   if (d.add) { cfg.apps.push(d.add); A[d.add].tried = 0; await saveConfig(); show(d.add); refresh(); openManual(d.add); }
@@ -495,7 +497,7 @@ function health(now = Date.now(), online = navigator.onLine) {
     if (a.at && !a.code) { if (!log.ok[k] || log.sick[k]) { log.ok[k] = 1; delete log.sick[k]; changed = true; } continue; }
     if (!online || !log.ok[k] || APPS[k].manual || !a.badAt || a.bad < 4 || now - a.badAt < H || now - (log.sick[k] || 0) < DAY) continue;
     log.sick[k] = now; changed = true;
-    W.notify(`${name} hasn't been read for an hour. ${a.err}.${['signedout', 'nokey', 'missing'].includes(a.code) ? '' : ` ${APPS[k].tool || name} may have changed, so check for a Wedgetail update in Settings.`}`).catch(() => {});
+    W.notify(`${name} hasn't been read for an hour. Open its tab to see why.${['signedout', 'nokey', 'missing'].includes(a.code) ? '' : ` ${APPS[k].tool || name} may have changed, so check for a Wedgetail update in Settings.`}`).catch(() => {});
   }
   if (changed) save('log', log);
 }

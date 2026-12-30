@@ -23,10 +23,10 @@ jobs:
       run:
         working-directory: ai-usage-desktop
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24
       - name: Check the readers against sample answers
@@ -43,12 +43,13 @@ jobs:
         id: tools
         continue-on-error: true
         run: node checks/tools.js
-      - uses: actions/upload-artifact@v7
-        with:
-          name: result
-          path: ai-usage-desktop/checks/result.md
+      - name: Show the result
+        if: always()
+        shell: bash
+        run: cat checks/result.md >> "$GITHUB_STEP_SUMMARY" || true
 
   # Kept apart, so that nothing installed above ever runs with permission to write to this project.
+  # The issue holds fixed words and a link: those tools could have changed the result file, so none of it is posted.
   report:
     needs: check
     runs-on: ubuntu-latest
@@ -61,12 +62,8 @@ jobs:
       RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
       RESULT: ${{ needs.check.outputs.result }}
     steps:
-      - uses: actions/download-artifact@v8
-        with:
-          name: result
       - run: |
-          printf '\n[See the full check](%s)\n' "$RUN" >> result.md
-          cat result.md >> "$GITHUB_STEP_SUMMARY"
+          printf 'The daily check found that something no longer answers as expected.\n\n[See the full check](%s)\n' "$RUN" > result.md
           open=$(gh issue list --state open --author 'github-actions[bot]' --limit 50 --json number,title --jq "map(select(.title == \"$TITLE\"))[0].number // empty")
           if [ "$RESULT" = failure ]; then
             if [ -n "$open" ]; then gh issue edit "$open" --body-file result.md; else gh issue create --title "$TITLE" --body-file result.md; fi

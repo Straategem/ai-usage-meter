@@ -56,7 +56,7 @@ input[type=number]{width:84px}input[type=password]{width:100%}
 .mut{color:var(--mut);font-size:13px}button:disabled{opacity:.5;cursor:default}
 #up{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px;padding:7px 8px 7px 12px;border-radius:12px;background:var(--panel);border:1px solid var(--line);font-weight:600}
 .view-t{font-size:22px;font-weight:600;margin:0 0 12px}
-footer{display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px;margin-top:20px;font-size:13px;color:var(--mut)}#upd{margin-left:auto}#by,#give,#upd{white-space:nowrap}
+footer{display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px;margin-top:20px;font-size:13px;color:var(--mut)}#upd{margin-left:auto}#links{display:flex;gap:20px;width:100%}#by,#give,#upd{white-space:nowrap}
 #by{white-space:nowrap}#note:empty,#note:not(:empty)+#by{display:none}
 .b i.pulse{min-width:4px}
 @keyframes pulse{50%{opacity:.55}}

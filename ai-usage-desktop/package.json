@@ -1,7 +1,7 @@
 {
   "name": "wedgetail-ai-usage-tracker",
   "productName": "Wedgetail AI",
-  "version": "0.9.4",
+  "version": "0.9.5",
   "description": "Wedgetail AI: a Windows desktop app that shows how much of your Claude, ChatGPT, Copilot and other AI limits you have used",
   "author": "Straategem",
   "license": "MIT",
@@ -26,9 +26,10 @@
   "main": "main.js",
   "scripts": {
     "start": "electron .",
-    "test": "node --test checks/formats.test.js checks/files.test.js checks/pace.test.js",
+    "test": "node --test checks/formats.test.js checks/files.test.js checks/pace.test.js checks/security.test.js",
     "check": "node checks/tools.js",
-    "dist": "electron-builder --win nsis --x64 --publish never"
+    "dist": "electron-builder --win nsis --x64 --publish never",
+    "sign": "node sign.js"
   },
   "build": {
     "appId": "local.aiusage.meter",
@@ -49,6 +50,8 @@
       "build/icon.png",
       "logos.js",
       "updater.js",
+      "signed.js",
+      "body.js",
       "usage.js",
       "keys.js",
       "prices.js",
@@ -64,7 +67,7 @@
     "nsis": {
       "oneClick": false,
       "perMachine": false,
-      "allowToChangeInstallationDirectory": true,
+      "allowToChangeInstallationDirectory": false,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
       "shortcutName": "Wedgetail AI",
@@ -85,14 +88,15 @@
     }
   },
   "devDependencies": {
-    "electron": "^45.8.2",
+    "electron": "^45.8.3",
     "electron-builder": "^26.18.0"
   },
   "dependencies": {
-    "koffi": "^3.5.1",
-    "electron-updater": "^6.8.11"
+    "electron-updater": "^6.8.11",
+    "koffi": "^3.6.0"
   },
   "overrides": {
+    "tar": "^8.2.3",
     "electron-updater": {
       "semver": "^7.8.6"
     }

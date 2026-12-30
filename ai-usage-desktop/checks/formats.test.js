@@ -49,7 +49,7 @@ test('Gemini API', async () => {
   a.throws(() => parseGapi([{ kind: 'req', series: [s('x', '', [0, 'many'])] }]), code('odd'));
   // The whole read, with a stand-in for Google's tool and service.
   const real = globalThis.fetch, sent = []; let status = 200, body = { timeSeries: [] };
-  globalThis.fetch = async (u, o) => { sent.push([new URL(u), o]); return { status, json: async () => body }; };
+  globalThis.fetch = async (u, o) => { sent.push([new URL(u), o]); return new Response(JSON.stringify(body), { status }); };
   const run = projects => async args => args[0] === 'projects' ? { json: projects, text: '' } : { out: 'fake-pass-for-the-test-only\r\n', text: '' };
   try {
     a.deepEqual((await readGapi(run(), 'my-project')).models, []);

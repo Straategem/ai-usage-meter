@@ -35,7 +35,8 @@ async function readUsage(root, since) {
   const byId = new Map(), names = await fs.readdir(root, { recursive: true }).catch(() => []);
   for (const n of names) {
     if (!n.endsWith('.jsonl')) continue;
-    const f = path.join(root, n), st = await fs.stat(f).catch(() => null);
+    const f = path.join(root, n), st = await fs.lstat(f).catch(() => null);
+    // Links are skipped, so nothing outside this folder is ever opened.
     if (!st?.isFile() || st.mtimeMs < since) { files.delete(f); continue; }
     try { const s = await follow(f, st.size); s.ev = s.ev.filter(e => e.t > since); for (const e of s.ev) byId.set(e.id, e); } catch { /* read next time */ }
   }
