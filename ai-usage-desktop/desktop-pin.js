@@ -4,7 +4,8 @@
 let api = null;
 if (process.platform === 'win32') {
   try {
-    const user32 = require('koffi').load('user32.dll');
+    const koffi = require('koffi'), user32 = koffi.load('user32.dll');
+    const Point = koffi.struct('POINT', { x: 'long', y: 'long' });
     api = {
       find: user32.func('intptr_t __stdcall FindWindowW(str16 cls, str16 title)'),
       setLong: user32.func('intptr_t __stdcall SetWindowLongPtrW(intptr_t hwnd, int index, intptr_t value)'),
@@ -13,11 +14,14 @@ if (process.platform === 'win32') {
       next: user32.func('intptr_t __stdcall GetWindow(intptr_t hwnd, uint32_t cmd)'),
       visible: user32.func('bool __stdcall IsWindowVisible(intptr_t hwnd)'),
       minimized: user32.func('bool __stdcall IsIconic(intptr_t hwnd)'),
+      cursor: user32.func('__stdcall', 'GetCursorPos', 'bool', [koffi.out(koffi.pointer(Point))]),
+      send: user32.func('intptr_t __stdcall SendMessageW(intptr_t hwnd, uint32_t msg, intptr_t wParam, intptr_t lParam)'),
+      post: user32.func('bool __stdcall PostMessageW(intptr_t hwnd, uint32_t msg, intptr_t wParam, intptr_t lParam)'),
       className: user32.func('int __stdcall GetClassNameW(intptr_t hwnd, void *buf, int max)'),
     };
   } catch (e) { console.error('Desktop pinning is unavailable:', e.message); }
 }
-const GWLP_HWNDPARENT = -8, GW_HWNDNEXT = 2, HWND_BOTTOM = 1, NOSIZE_NOMOVE_NOACTIVATE = 0x13;
+const GWLP_HWNDPARENT = -8, GW_HWNDNEXT = 2, HWND_BOTTOM = 1, NOSIZE_NOMOVE_NOACTIVATE = 0x213; // 0x200 leaves the desktop, and anything else it owns, where they are
 const handle = win => win.getNativeWindowHandle().readBigInt64LE();
 const toBack = win => api.setPos(handle(win), HWND_BOTTOM, 0, 0, 0, 0, NOSIZE_NOMOVE_NOACTIVATE);
 
@@ -47,4 +51,18 @@ function keepBehind(win) {
   }
 }
 
-module.exports = { pinToDesktop, keepBehind };
+// A press on a drag area normally becomes a drag only once the mouse has moved a little inside that area. A quick
+// flick is out of the bar by then and nothing happened. So ask Windows to start moving the window at the press.
+// The press itself goes to the page's own window inside this one; this one is told of it with WM_PARENTNOTIFY.
+const WM_PARENTNOTIFY = 0x210, WM_LBUTTONDOWN = 0x201, WM_NCHITTEST = 0x84, WM_SYSCOMMAND = 0x112, SC_DRAGMOVE = 0xf012, HTCAPTION = 2;
+function dragAtOnce(win) {
+  if (!api) return;
+  win.hookWindowMessage(WM_PARENTNOTIFY, w => {
+    if (w.readUInt16LE() !== WM_LBUTTONDOWN) return;
+    const p = [null]; if (!api.cursor(p)) return;
+    const at = (p[0].y & 0xffff) * 65536 + (p[0].x & 0xffff), h = handle(win);
+    if (Number(api.send(h, WM_NCHITTEST, 0, at)) === HTCAPTION) api.post(h, WM_SYSCOMMAND, SC_DRAGMOVE, at);
+  });
+}
+
+module.exports = { pinToDesktop, keepBehind, dragAtOnce };

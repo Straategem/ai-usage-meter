@@ -1,12 +1,14 @@
 // The page: one tab per AI app, an add/remove screen and settings.
 import { LOGOS } from './logos.js';
 import { cost } from './prices.js';
+import { through, tooFast, runsOut, notePeak } from './pace.js';
 
 const W = window.aiu, $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const logo = k => `<span class="logo">${LOGOS[k]}</span>`;
 const cap = s => s ? s[0].toUpperCase() + s.slice(1) : '';
 const H = 3600e3, DAY = 864e5;
+const LOC = /^en/.test(navigator.language) ? navigator.language : 'en-US'; // dates the way this computer writes them, in English
 
 // ---------- the apps that can be tracked ----------
 // tool: read through the maker's own program, which holds the sign-in. key: read from the maker's API with a key.
@@ -22,8 +24,8 @@ const APPS = {
   oai: { name: 'OpenAI API', by: 'OpenAI API spend', key: 'admin key', every: 5, site: 'platform.openai.com/settings/organization/admin-keys', read: readOpenAI },
   gapi: { name: 'Gemini API', by: 'Requests and tokens by model', tool: 'Google Cloud CLI', every: 10 },
 };
-const DEF = { warn: 75, crit: 90, apps: null, openrouter: { key: '', budget: 20 }, ant: { key: '', budget: 50 }, oai: { key: '', budget: 50 }, gapi: { project: '' } };
-let cfg = structuredClone(DEF), log = { fired: {}, sick: {}, ok: {} }, tokens = null, view = '', lastAt = 0, busy = false, again = 0;
+const DEF = { warn: 75, crit: 90, back: true, apps: null, openrouter: { key: '', budget: 20 }, ant: { key: '', budget: 50 }, oai: { key: '', budget: 50 }, gapi: { project: '' } };
+let cfg = structuredClone(DEF), log = { fired: {}, sick: {}, ok: {} }, peaks = {}, tokens = null, view = '', lastAt = 0, busy = false, again = 0;
 const A = Object.fromEntries(Object.keys(APPS).map(k => [k, { at: 0, tried: 0, data: null, err: '', code: '' }]));
 
 // ---------- numbers and dates ----------
@@ -33,9 +35,9 @@ const dkey = t => { const d = new Date(t); return d.getFullYear() + '-' + String
 const monthStart = (n = 0) => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth() + n, 1).getTime(); };
 const ago = t => { const m = Math.floor((Date.now() - t) / 6e4); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : Math.round(m / 60) + ' h ago'; };
 const until = t => { const m = Math.max(0, Math.round((t - Date.now()) / 6e4)); return m < 60 ? m + ' min' : m < 1440 ? Math.floor(m / 60) + ' h ' + m % 60 + ' min' : Math.floor(m / 1440) + ' d ' + Math.floor(m % 1440 / 60) + ' h'; };
-const clock = t => new Date(t).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+const clock = t => new Date(t).toLocaleTimeString(LOC, { hour: 'numeric', minute: '2-digit' });
 const daysTo = t => Math.round((new Date(t).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / DAY);
-const wkday = t => new Date(t).toLocaleDateString('en-US', { weekday: 'long' }), date = t => new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+const wkday = t => new Date(t).toLocaleDateString(LOC, { weekday: 'long' }), date = t => new Date(t).toLocaleDateString(LOC, { month: 'short', day: 'numeric' });
 // The same wording as Claude's own usage page.
 const whichReset = t => { const d = daysTo(t); return d <= 0 ? "today's" : d === 1 ? "tomorrow's" : d < 7 ? wkday(t) + "'s" : 'the ' + date(t); };
 const resetsAt = t => { const d = daysTo(t); return 'Resets ' + (d <= 0 || t - Date.now() < DAY / 2 ? 'at ' : d < 7 ? wkday(t) + ' ' : date(t) + ', ') + clock(t); };
@@ -45,21 +47,21 @@ const hm = x => [x >= 60 ? Math.floor(x / 60) + ' hr' : '', x % 60 || x < 60 ? x
 const STOPS = [[0, 26, 143, 71], [.28, 185, 207, 36], [.5, 255, 214, 10], [.72, 245, 132, 35], [.9, 200, 40, 58], [1, 200, 40, 58]]; // the eagle's own colours
 const heat = f => { f = Math.max(0, Math.min(1, f)); const i = Math.max(1, STOPS.findIndex(s => s[0] >= f)), a = STOPS[i - 1], b = STOPS[i], t = (f - a[0]) / (b[0] - a[0]); return 'rgb(' + [1, 2, 3].map(k => Math.round(a[k] + (b[k] - a[k]) * t)) + ')'; };
 const lvl = p => p >= cfg.crit ? 'crit' : p >= cfg.warn ? 'warn' : 'ok';
-// How far through its window a limit is, and whether the present pace would use it up before the reset.
-const through = l => l.mins && l.reset ? Math.max(0, Math.min(1, 1 - (l.reset - Date.now()) / (l.mins * 6e4))) : null;
-const tooFast = l => { const f = through(l); return f > .1 && l.pct >= 10 && l.pct / f > 100; };
+// When a limit resets or runs out, in a few words. The sums are in pace.js.
+const outAt = l => { const t = runsOut(l); return t && (daysTo(t) < 1 ? 'about ' + clock(t) : daysTo(t) < 7 ? wkday(t) + ' about ' + clock(t) : date(t)); };
 const nowAt = l => { const f = through(l); if (f == null) return ''; const m = Math.floor(f * l.mins), n = Math.round(l.mins / 1440); return 'Now: ' + (l.mins <= 1440 ? hm(m) + ' of ' + hm(l.mins) : 'day ' + Math.min(n, Math.floor(m / 1440) + 1) + ' of ' + n); };
 
 // ---------- saved settings ----------
-const load = async (name, fb) => { try { return await W.load(name) ?? fb; } catch { return fb; } };
-const save = async (name, o) => { try { await W.save(name, o); } catch (e) { note('Could not save: ' + clean(e)); } };
+const locked = new Set(); // files that exist but couldn't be read: saving would lose what is in them
+const load = async (name, fb) => { for (let i = 0; i < 4; i++) { try { return await W.load(name) ?? fb; } catch { await new Promise(r => setTimeout(r, 300)); } } locked.add(name); return fb; };
+const save = async (name, o) => { if (locked.has(name)) return note('Your settings file is locked by another program, so changes last until you quit.'); try { await W.save(name, o); } catch (e) { note('Could not save: ' + clean(e)); } };
 // cfg[app].key only says whether there is a key: the key itself stays with the main process, encrypted.
 const saveConfig = () => save('config', Object.fromEntries(Object.entries(cfg).map(([k, v]) => { if (v && typeof v === 'object' && 'key' in v) { const { key, ...rest } = v; return [k, rest]; } return [k, v]; })));
 const clean = e => e.message.replace(/^Error invoking.*?Error: /, '');
 const note = t => { $('note').textContent = t; fit(); };
 
 async function loadConfig() {
-  const c = await load('config', null), has = await W.keys();
+  const c = await load('config', null), has = await W.keys().catch(() => ({}));
   for (const k in c || {}) cfg[k] = c[k] && typeof c[k] === 'object' && !Array.isArray(c[k]) ? { ...DEF[k], ...c[k] } : c[k];
   for (const k in has) cfg[k].key = has[k];
   if (Array.isArray(cfg.apps)) { cfg.apps = cfg.apps.filter(k => APPS[k]); return; }
@@ -186,16 +188,22 @@ async function readApp(k, force) {
   if (app.key) {
     if (!cfg[k].key) r = { error: 'No key yet', code: 'nokey' };
     else try { r = await app.read(); } catch (e) { r = { error: clean(e), code: 'failed' }; }
-  } else r = await W.limits(k, cfg[k]?.project).catch(e => ({ error: e.message, code: 'failed' }));
-  if (r.error) { a.err = r.error; a.code = r.code || 'failed'; a.projects = r.projects; a.project = r.project; a.badAt ||= Date.now(); a.bad = (a.bad || 0) + 1; } else { if (k === 'claude') fillGaps(r.limits); a.data = r; a.at = Date.now(); a.err = a.code = ''; a.badAt = a.bad = 0; }
+  } else r = await W.limits(k, cfg[k]?.project).catch(e => ({ error: clean(e), code: 'failed' }));
+  if (!r?.error && !Array.isArray(r?.limits) && k !== 'gapi') r = { error: `${app.name} sent something unexpected`, code: 'failed' };
+  if (r.error) { a.err = r.error; a.code = r.code || 'failed'; a.projects = r.projects; a.project = r.project; a.badAt ||= Date.now(); a.bad = (a.bad || 0) + 1; } else { if (k === 'claude') fillGaps(r.limits); peak(k, r.limits); a.data = r; a.at = Date.now(); a.err = a.code = ''; a.badAt = a.bad = 0; }
+}
+// The fullest limit of each day, for the apps whose makers share no daily figures. Kept on this computer only.
+function peak(k, limits) {
+  if (k === 'claude' || APPS[k].key || !limits?.length) return;
+  if (notePeak(peaks, k, dkey(Date.now()), Math.max(...limits.map(l => l.pct)))) save('history', peaks);
 }
 async function refresh(force) {
   if (busy) { again = Math.max(again, force ? 2 : 1); return; }
   busy = true; $('upd').textContent = 'Refreshing…';
   await Promise.all([
-    ...cfg.apps.map(k => readApp(k, force).then(render)),
+    ...cfg.apps.map(k => readApp(k, force).catch(e => console.error(k, e)).then(render)),
     cfg.apps.includes('claude') && readTokens().catch(() => {}).then(render),
-  ]);
+  ]).catch(e => console.error(e)); // one bad reading must never stop the next refresh
   busy = false; lastAt = Date.now();
   render(); alerts(); health(); tray();
   if (again) { const f = again === 2; again = 0; refresh(f); }
@@ -231,7 +239,7 @@ function row(l) {
   const f = through(l);
   return `<div class="card r ${lvl(l.pct)}" data-p="l-${esc(l.id)}" tabindex="0"><div class="t"><span>${esc(l.label)}</span><span class="z">${Math.round(l.pct)}%</span></div>
     <div class="b"><i${inUse(l) ? ' class="pulse"' : ''} style="${beat()};width:${Math.min(100, l.pct)}%;background-size:${1e4 / full(l.pct)}% 100%"></i>${f != null ? `<u style="left:${f * 100}%"></u>` : ''}</div>
-    ${tip(l.label, Math.max(0, Math.round(100 - l.pct)) + '% left', [l.text && ['Used', l.text], l.reset ? ['Resets', cap(resetsAt(l.reset).replace('Resets ', ''))] : !l.text && !l.pct && ['Resets', 'Not started'], l.reset && ['Time to go', until(l.reset)], f != null && ['Time gone', nowAt(l).replace('Now: ', '')], tooFast(l) && ['At this pace', 'Runs out early']], l.detail)}</div>`;
+    ${tip(l.label, Math.max(0, Math.round(100 - l.pct)) + '% left', [l.text && ['Used', l.text], l.reset ? ['Resets', cap(resetsAt(l.reset).replace('Resets ', ''))] : !l.text && !l.pct && ['Resets', 'Not started'], l.reset && ['Time to go', until(l.reset)], f != null && ['Time gone', nowAt(l).replace('Now: ', '')], tooFast(l) && ['At this pace', 'Runs out ' + outAt(l)]], l.detail)}</div>`;
 }
 // What one day's bar shows when the mouse is over it.
 function dayTip(t, x, f, unit, mean) {
@@ -239,18 +247,18 @@ function dayTip(t, x, f, unit, mean) {
   if (x && d) {
     const m = most(d.models), rest = m.slice(3).reduce((a, e) => a + e[1], 0);
     rows.push(...m.slice(0, 3).map(([k, n]) => [k, f(n)]), rest && ['Other models', f(rest)], ['Written by Claude', f(d.out)], ['From cache', f(d.read)], ['Cost at API prices', usd2(d.cost)], ['Sessions', d.ids.size]);
-    const h = +most(d.hours)[0][0], hr = n => new Date(2026, 0, 1, n).toLocaleTimeString('en-US', { hour: 'numeric' });
+    const h = +most(d.hours)[0][0], hr = n => new Date(2026, 0, 1, n).toLocaleTimeString(LOC, { hour: 'numeric' });
     rows.push(['Busiest hour', hr(h) + ' to ' + hr(h + 1)]);
   }
   if (x && mean) { const r = x / mean; rows.push(['Against average', r >= 1.95 ? r.toFixed(1) + ' times' : Math.abs(r - 1) < .05 ? 'about the same' : Math.round(Math.abs(r - 1) * 100) + '% ' + (r > 1 ? 'more' : 'less')]); }
   return tip(`${wkday(t)}, ${date(t)}`, x ? f(x) + unit : 'Nothing used', rows);
 }
-function chart(days, f, unit) {
-  const v = [...Array(14)].map((_, i) => days[dkey(Date.now() - (13 - i) * DAY)] || 0), max = Math.max(...v, 0);
+function chart(days, f, unit, full) {
+  const v = [...Array(14)].map((_, i) => days[dkey(Date.now() - (13 - i) * DAY)] || 0), max = v.some(Boolean) ? full || Math.max(...v) : 0;
   if (!max) return '';
   const used = v.filter(Boolean), mean = used.length > 1 ? used.reduce((a, b) => a + b) / used.length : 0; // days with any use
-  return `<div class="chart"><div class="s"><span>${f(v[13])}${unit} today</span><span>14 days</span></div>
-    <div class="plot" role="img" aria-label="Daily use, last 14 days, peak ${f(max)}">${v.map((x, i) => `<div class="day" data-p="d${i}"><i style="height:${x / max * 100}%;background-size:100% ${x ? max / x * 100 : 1e5}%"></i>${dayTip(Date.now() - (13 - i) * DAY, x, f, unit, mean)}</div>`).join('')}</div></div>`;
+  return `<div class="chart"><div class="s"><span>${full ? 'Fullest limit each day' : f(v[13]) + unit + ' today'}</span><span>14 days</span></div>
+    <div class="plot" role="img" aria-label="Daily use, last 14 days, peak ${f(max)}">${v.map((x, i) => `<div class="day" data-p="d${i}"><i style="height:${Math.min(100, x / max * 100)}%;background-size:100% ${x ? max / x * 100 : 1e5}%"></i>${dayTip(Date.now() - (13 - i) * DAY, x, f, unit, mean)}</div>`).join('')}</div></div>`;
 }
 // The one line under each tab, and what its hover card adds.
 const HINT = {
@@ -268,12 +276,12 @@ function appView(k) {
   const main = limits.find(x => x.id === 'plwk')?.reset || w?.reset;
   const head = l === 'crit' ? 'Almost out' : l === 'warn' ? 'Getting close' : fast ? 'Using it quickly' : 'On track';
   const say = l !== 'ok' ? `${w.label}: ${Math.max(0, Math.round(100 - w.pct))}% left${w.reset ? ', resets in ' + until(w.reset) : ''}.`
-    : fast ? `At this pace ${fast.label.toLowerCase()} runs out before it resets.` : main ? `You should reach ${whichReset(main)} reset with room to spare.` : w?.pct ? 'Plenty left.' : 'Nothing used yet.';
+    : fast ? `${fast.label}: at this pace it runs out ${outAt(fast)}, ${until(fast.reset - runsOut(fast) + Date.now())} before it resets.` : main ? `You should reach ${whichReset(main)} reset with room to spare.` : w?.pct ? 'Plenty left.' : 'Nothing used yet.';
   return `<div class="hero${k === 'claude' && w && inUse(w) ? ' pulse' : ''}" data-p="hero" style="--d:-${Date.now() % 2800}ms"><div class="z">${ring(w?.pct)}</div><div><h1>${head}</h1><p>${esc(say)}</p></div>
     ${tip(APPS[k].name + (plan ? ', ' + cap(plan) + ' plan' : ''), w ? w.label + ' is the fullest' : 'Nothing used yet', [w && ['Left', Math.max(0, Math.round(100 - w.pct)) + '%'], w?.reset && ['Resets', cap(resetsAt(w.reset).replace('Resets ', ''))], ['Last read', ago(a.at)]])}</div>
     <div class="rows">${limits.map(row).join('')}</div>
     ${k === 'claude' ? `<div class="tiles">${sessionList()}${costCard()}</div>` : ''}
-    ${k === 'claude' && tokens ? chart(tokens, tok, ' tokens') : a.data.days ? chart(a.data.days, usd, '') : ''}
+    ${k === 'claude' && tokens ? chart(tokens, tok, ' tokens') : a.data.days ? chart(a.data.days, usd, '') : Object.keys(peaks[k] || {}).length > 1 ? chart(peaks[k], v => v + '%', '', 100) : ''}
     ${hintLine(k, plan)}${app.key ? `<p class="hint"><button data-key="${k}">Change key or budget</button></p>` : ''}`;
 }
 // The Gemini API has no limit to fill, so its tab counts instead.
@@ -310,21 +318,30 @@ const keyForm = k => `<form class="setup" data-form="${k}"><h1>${cfg[k].key ? AP
   <div class="btns"><button class="go">Save</button><button type="button" data-remove="${k}">Remove ${APPS[k].name}</button></div></form>`;
 
 const status = k => { const a = A[k]; return live(k) ? 'Connected' + (a.data.plan ? ', ' + cap(a.data.plan) + ' plan' : '') : a.code === 'missing' ? `Needs ${APPS[k].tool}` : a.err || (APPS[k].manual && !a.tried ? 'Read when you open its tab' : 'Checking…'); };
-const appsView = () => `<h2 class="view-t">Add or remove apps</h2><div class="card">${Object.entries(APPS).map(([k, v]) => { const on = cfg.apps.includes(k);
+const appsView = () => `${cfg.apps.length ? '<h2 class="view-t">Add or remove apps</h2>' : '<h2 class="view-t">Which AI apps do you use?</h2><p class="hint">Add one to see how much of its limit you have used. You sign in with your own account, and nothing about you is collected.</p>'}<div class="card">${Object.entries(APPS).map(([k, v]) => { const on = cfg.apps.includes(k);
   return `<div class="app" data-p="a-${k}">${logo(k)}<div><b>${v.name}</b><span>${esc(on ? status(k) : v.by)}</span></div>${on ? `<button data-remove="${k}" aria-label="Remove ${v.name}">Remove</button>` : `<button class="go" data-add="${k}" aria-label="Add ${v.name}">Add</button>`}</div>`; }).join('')}</div>
-  <p class="hint">Removing an app stops tracking it and deletes any key you saved for it here. Your account isn't touched.</p>`;
+  ${cfg.apps.length ? '<p class="hint">Removing an app stops tracking it and deletes any key and history kept for it here. Your account isn\'t touched.</p>' : ''}`;
 const settingsView = () => `<h2 class="view-t">Settings</h2><div class="card">
   <div class="f"><label for="theme">Colours</label><select id="theme"><option value="system">Match Windows</option><option value="light">Light</option><option value="dark">Dark</option></select></div>
   <div class="f"><label for="warn">Warn me at (%)</label><input type="number" id="warn" min="10" max="99" value="${cfg.warn}"></div>
   <div class="f"><label for="crit">Urgent warning at (%)</label><input type="number" id="crit" min="10" max="100" value="${cfg.crit}"></div>
+  <div class="f"><label for="back">Tell me when a used-up limit is back</label><select id="back"><option value="1">On</option><option value=""${cfg.back ? '' : ' selected'}>Off</option></select></div>
+  <div class="f"><label for="boot">Start with Windows</label><select id="boot"><option value="1">On</option><option value="">Off</option></select></div>
   <div class="f"><label for="auto">Update by itself</label><select id="auto"><option value="1">On</option><option value="">Off</option></select></div>
   <div class="f"><span id="upsay" class="mut"></span><button id="upnow" data-check="1">Check now</button></div>
   <div class="f"><span>Tracked apps</span><button data-view="+">Add or remove</button></div></div>
-  <p class="hint">Start with Windows and Quit are in the tray icon's right-click menu.</p>
+  <p class="hint">To move the window, drag the bar at the top. Quit is in the tray icon's right-click menu.</p>
   <p class="hint">This is a beta. Claude is the best tested; the other AI apps have had little or no testing with real accounts, so please report anything that looks wrong.</p>
   <p class="hint">Private by design: a standalone app that collects no data about you. <a href="https://wedgetailai.app" target="_blank">Wedgetail AI</a> is open source, and <a href="https://github.com/Straategem/wedgetail-ai-usage-tracker/issues/new/choose" target="_blank">ideas for making it better</a> are welcome.</p>`;
 
+// A redraw replaces every button, so the one in use by keyboard gets its focus back.
+function held() {
+  const f = document.activeElement; if (!f || f === document.body || f.closest('nav,footer')) return () => {};
+  const at = f.id ? '#' + CSS.escape(f.id) : ['data-p', 'data-view', 'data-remove', 'data-add', 'data-key', 'data-get', 'data-in'].filter(n => f.hasAttribute(n)).map(n => `[${n}="${CSS.escape(f.getAttribute(n))}"]`).join('');
+  return () => { if (at && !f.isConnected) document.querySelector(at)?.focus({ preventScroll: true }); };
+}
 function render(force) {
+  const refocus = held();
   if (!['+', 'set'].includes(view) && !cfg.apps.includes(view)) view = cfg.apps[0] || '+';
   $('tabs').innerHTML = cfg.apps.map(k => { const w = top(k); return `<button role="tab" data-view="${k}" data-p="t-${k}" aria-label="${APPS[k].name}${w ? `, ${Math.round(w.pct)}% used` : ''}" aria-selected="${view === k}">${logo(k)}${view === k ? APPS[k].name : ''}<i${k === 'claude' && working().length ? ' class="pulse"' : ''} style="${beat()};${w ? 'background:' + heat(w.pct / 100) : ''}"></i>${view === k ? '' : tip(APPS[k].name, w ? Math.round(w.pct) + '% used' : status(k), [w && ['Fullest limit', w.label], w?.reset && ['Resets', cap(resetsAt(w.reset).replace('Resets ', ''))]])}</button>`; }).join('')
     + `<button class="add" data-view="+" data-p="t-add" aria-label="Add or remove apps" title="Add or remove apps" role="tab" aria-selected="${view === '+'}"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>`;
@@ -336,9 +353,10 @@ function render(force) {
     $('view').innerHTML = view === '+' ? appsView() : view === 'set' ? settingsView() : editKey === view ? keyForm(view) : appView(view);
     $('view').dataset.v = view;
     if (view === 'set') showUpdate();
+    if (view === 'set') W.startup().then(s => { if ($('boot')) { $('boot').value = s.on ? '1' : ''; $('boot').disabled = !s.can; } });
     if (view === 'set') W.theme().then(t => { if ($('theme')) $('theme').value = t; });
   }
-  relift();
+  refocus(); relift();
   fit();
 }
 async function showUpdate() {
@@ -389,7 +407,15 @@ document.documentElement.addEventListener('mouseleave', () => { mouse = null; li
 $('app').addEventListener('scroll', () => lift(null));
 $('app').addEventListener('focusin', e => { if (e.target.matches(':focus-visible')) { mouse = null; lift(e.target.closest('[data-p]')); } });
 $('app').addEventListener('focusout', () => { if (!mouse) lift(null); });
-addEventListener('keydown', e => { if (e.key === 'Escape') lift(null); });
+addEventListener('keydown', e => {
+  if (e.key === 'Escape') lift(null);
+  if (e.key === 'F5' || (e.ctrlKey && e.key === 'r')) { e.preventDefault(); refresh(true); }
+  if (e.ctrlKey && e.key === ',') show('set');
+  const all = [...cfg.apps, '+'];
+  if (e.ctrlKey && /^[1-9]$/.test(e.key) && all[e.key - 1]) show(all[e.key - 1]);
+  const on = e.target.closest?.('#tabs [data-view]'), step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+  if (on && step) { const v = all[(all.indexOf(on.dataset.view) + step + all.length) % all.length]; show(v); document.querySelector(`#tabs [data-view="${v}"]`)?.focus(); }
+});
 
 // ---------- clicks ----------
 const show = v => { view = v; lift(null); editKey = ''; $('note').textContent = ''; $('app').scrollTop = 0; try { localStorage.setItem('tab', v); } catch { /* not saved */ } render(true); openManual(v); };
@@ -409,6 +435,7 @@ $('app').addEventListener('click', async e => {
     cfg.apps = cfg.apps.filter(k => k !== d.remove);
     if (cfg[d.remove]?.key) { cfg[d.remove].key = false; await W.setKey(d.remove, ''); }
     if (d.remove === 'gapi') cfg.gapi.project = '';
+    if (peaks[d.remove]) { delete peaks[d.remove]; save('history', peaks); }
     Object.assign(A[d.remove], { at: 0, tried: 0, data: null, err: '', code: '' });
     await saveConfig(); show('+'); tray();
   }
@@ -426,12 +453,20 @@ $('view').addEventListener('change', async e => {
   const id = e.target.id;
   if (id === 'auto') { await W.autoUpdate(!!e.target.value); return showUpdate(); }
   if (id === 'theme') return W.setTheme(e.target.value);
-  if (id === 'warn' || id === 'crit') { cfg[id] = Math.max(1, Math.min(100, +e.target.value || DEF[id])); await saveConfig(); alerts(); tray(); }
+  if (id === 'back') { cfg.back = !!e.target.value; return saveConfig(); }
+  if (id === 'boot') return W.setStartup(!!e.target.value);
+  if (id === 'warn' || id === 'crit') { // the urgent one always comes after the first
+    cfg[id] = Math.round(Math.max(id === 'warn' ? 10 : 11, Math.min(id === 'warn' ? 99 : 100, +e.target.value || DEF[id])));
+    if (cfg.crit <= cfg.warn) { if (id === 'warn') cfg.crit = cfg.warn + 1; else cfg.warn = cfg.crit - 1; }
+    $('warn').value = cfg.warn; $('crit').value = cfg.crit;
+    await saveConfig(); alerts(); tray();
+  }
 });
 $('bRefresh').onclick = () => refresh(true);
 $('bSet').onclick = () => show(view === 'set' ? cfg.apps[0] || '+' : 'set');
 $('bBack').onclick = () => W.back();
 $('bClose').onclick = () => W.hide();
+W.onDrag(on => { document.body.classList.toggle('dragging', on); if (on) lift(null); });
 const pinned = on => $('bPin').setAttribute('aria-pressed', on);
 $('bPin').onclick = () => W.top($('bPin').getAttribute('aria-pressed') !== 'true');
 
@@ -441,7 +476,11 @@ async function alerts() {
   let changed = false;
   for (const l of tracked()) {
     const now = lvl(l.pct), was = log.fired[l.id];
-    if (now === 'ok') { if (was) { delete log.fired[l.id]; changed = true; } continue; }
+    if (now === 'ok') {
+      if (was === 'crit' && cfg.back) W.notify(`${l.name} is back: ${Math.max(0, Math.round(100 - l.pct))}% left.`).catch(() => {});
+      if (was) { delete log.fired[l.id]; changed = true; }
+      continue;
+    }
     if (was === now || (was === 'crit' && now === 'warn')) continue;
     log.fired[l.id] = now; changed = true;
     W.notify(`${now === 'crit' ? '⚠ ' : ''}${l.name} is at ${Math.round(l.pct)}%. ${Math.max(0, Math.round(100 - l.pct))}% left${l.reset ? ', resets in ' + until(l.reset) : ''}.`).catch(() => {});
@@ -485,7 +524,7 @@ W.onTheme(t => { if ($('theme')) $('theme').value = t; });
 await loadConfig();
 W.onSessions(s => { const was = working().length; sessions = s; render(); tray(); if (working().length > was && !busy) readTokens().then(render, () => {}); });
 sessions = await W.sessions().catch(() => []);
-log = { fired: {}, sick: {}, ok: {}, ...await load('log', {}) };
+log = { fired: {}, sick: {}, ok: {}, ...await load('log', {}) }; peaks = await load('history', {});
 try { view = localStorage.getItem('tab') || ''; } catch { /* start on the first tab */ }
 if (view === 'set' || view === '+') view = '';
 render(); refresh();

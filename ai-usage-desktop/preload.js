@@ -32,6 +32,9 @@ contextBridge.exposeInMainWorld('aiu', {
   theme: () => ipcRenderer.invoke('theme:get'),
   setTheme: t => ipcRenderer.invoke('theme:set', t),
   onTheme: cb => ipcRenderer.on('theme', (_e, t) => cb(t)),
+  onDrag: cb => ipcRenderer.on('dragging', (_e, on) => cb(on)),
+  startup: () => ipcRenderer.invoke('startup:get'),
+  setStartup: on => ipcRenderer.invoke('startup:set', on),
   isTop: () => ipcRenderer.invoke('win:istop'),
   onTop: cb => ipcRenderer.on('top', (_e, on) => cb(on)),
 });

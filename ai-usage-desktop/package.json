@@ -1,7 +1,7 @@
 {
   "name": "wedgetail-ai-usage-tracker",
   "productName": "Wedgetail AI",
-  "version": "0.9.3",
+  "version": "0.9.4",
   "description": "Wedgetail AI: a Windows desktop app that shows how much of your Claude, ChatGPT, Copilot and other AI limits you have used",
   "author": "Straategem",
   "license": "MIT",
@@ -26,7 +26,7 @@
   "main": "main.js",
   "scripts": {
     "start": "electron .",
-    "test": "node --test checks/formats.test.js",
+    "test": "node --test checks/formats.test.js checks/files.test.js checks/pace.test.js",
     "check": "node checks/tools.js",
     "dist": "electron-builder --win nsis --x64 --publish never"
   },
@@ -40,6 +40,8 @@
       "gapi.js",
       "desktop-pin.js",
       "glass.js",
+      "files.js",
+      "pace.js",
       "glass.css",
       "app.css",
       "app.js",

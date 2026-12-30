@@ -16,6 +16,18 @@ A small desktop app that shows your Claude, ChatGPT, Gemini, Copilot and Grok us
 
 > **This is a beta.** Claude is the best tested. ChatGPT (through Codex) and GitHub Copilot have only had brief checks with a real account. Gemini, Grok, OpenRouter, the API spend readers and the Gemini API counts have not been tested with a real account. If something looks wrong, [please tell us](../../issues/new/choose).
 
+## Screenshots
+
+| Light | Dark | Warns you early |
+| :---: | :---: | :---: |
+| <img src="docs/screens/claude-light.png" width="260" alt="The Claude tab in light colours: a dial at 58 percent marked On track, three limits, running sessions, estimated cost and 14 days of tokens"> | <img src="docs/screens/claude-dark.png" width="260" alt="The same Claude tab in dark colours"> | <img src="docs/screens/chatgpt-pace.png" width="260" alt="The ChatGPT tab marked Using it quickly, saying when the 5-hour limit will run out"> |
+
+| Pick the apps you use | Settings |
+| :---: | :---: |
+| <img src="docs/screens/apps.png" width="260" alt="The add or remove apps screen, listing the AI services that can be tracked"> | <img src="docs/screens/settings.png" width="260" alt="The settings screen: colours, warning levels, start with Windows and updates"> |
+
+The figures shown are made up.
+
 ## What it tracks
 
 Add only the apps you use. Plan limits are read through each maker's own command-line tool on your computer, which handles its own sign-in.
@@ -44,16 +56,20 @@ Good to know:
 
 - One window with a tab for each app, sized to fit so there is nothing to scroll
 - Sits behind your other windows on the desktop; click it or the tray icon to bring it forward, or pin it on top
+- Drag it by the bar at the top, to any screen. If it gets lost, the tray menu has **Move to the top right corner**
 - Add or remove apps at any time with the **+** tab
 - Bars that go from green to yellow to red as you use more, with a marker for how far through the period you are
+- Says when a limit will run out if you keep going at the same pace, and tells you when a used-up limit is back
 - Shows which Claude Code sessions are working on this computer, with their model, effort level and tokens. Claude's bars pulse gently while one is working and stay still when none is
 - A 14-day chart of Claude Code tokens; hover over a day for the split by model, sessions and busiest hour
+- A 14-day chart of the fullest limit each day for ChatGPT, Gemini, Copilot and Grok, built up while the app runs
 - Real-world cost: what your Claude Code use would have cost at Anthropic's published API prices, for today, 7 days and 14 days. It is an estimate in US dollars, not a bill
 - Updates itself from this project's releases (can be turned off in Settings)
 - Windows notifications at 75% and 90% (both adjustable), once per crossing
 - Tray icon with a coloured ring showing the highest percentage
 - Light or dark colours, or match Windows
-- Starts with Windows (untick **Start with Windows** in the tray menu to stop this)
+- Starts with Windows (can be turned off in Settings)
+- Keyboard: **Ctrl+1** to **Ctrl+9** for the tabs, arrow keys to move between them, **F5** to refresh, **Ctrl+,** for Settings
 - Frosted glass (the blur needs Windows 11 with **Transparency effects** on)
 
 ## Install
@@ -71,6 +87,7 @@ To remove an app, press **+**, then **Remove**. This also deletes any key you sa
 **What stays on your computer**
 
 - Settings are kept in `%USERPROFILE%\.ai-usage-widget\`.
+- `history.json` in the same folder holds one number for each app and day: the highest percentage reached. It goes back two months, and removing an app deletes its numbers.
 - API keys, if you add any, are encrypted by Windows for your user account. The window can save or remove a key but never read one back.
 - Claude Code's logs hold your conversations. One small file, [usage.js](ai-usage-desktop/usage.js), opens them, and only token counts, model names, effort levels and times leave it. Session names come from Claude Code's list of open sessions.
 
@@ -101,7 +118,7 @@ Requires [Node.js](https://nodejs.org/) 20 or later.
 cd ai-usage-desktop
 npm install
 npm start          # run the app
-npm test           # check the readers against sample answers
+npm test           # check the readers, settings files and forecasts
 npm run check      # check the AI tools installed on this computer
 npm run dist       # build the Windows installer into dist\
 ```
@@ -118,6 +135,8 @@ ai-usage-desktop/   Electron app
   usage.js          counts tokens in Claude Code's logs
   prices.js         API prices for the cost estimate
   keys.js           encrypted API keys and the requests that use them
+  files.js          saves settings files safely
+  pace.js           works out when a limit will run out
   updater.js        updates from GitHub releases
   checks/           sample answers and the daily check
   app.js, app.css   the page: tabs, add/remove, settings

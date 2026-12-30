@@ -8,16 +8,22 @@ button:hover{background:var(--track)}button.go{background:var(--go);border-color
 :focus-visible{outline:2px solid var(--ok);outline-offset:2px}
 a{color:var(--ok)}p{margin:0}
 svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-header{display:flex;align-items:center;gap:8px;app-region:drag;-webkit-app-region:drag}
-.ttl{display:flex;align-items:center;gap:9px;margin-right:auto;color:var(--ink);text-decoration:none;app-region:no-drag;-webkit-app-region:no-drag}
+/* The window is dragged by the whole header, title included, and by the gaps around the tabs and in the footer.
+   Windows sends no mouse events for those parts, so nothing in them can react to hovering. */
+header,#tabs,footer{app-region:drag;-webkit-app-region:drag}
+header a,#tabs button,footer a,nav button{app-region:no-drag;-webkit-app-region:no-drag}
+header{position:relative;display:flex;align-items:center;gap:8px;margin:-18px -20px 0;padding:26px 20px 0}
+#grip{position:absolute;top:9px;left:50%;width:72px;height:6px;margin-left:-36px;border-radius:3px;background:var(--mut);opacity:.5}
+.dragging #grip{background:var(--ok);opacity:1}
+.ttl{display:flex;align-items:center;gap:9px;margin-right:auto}.home{flex:none;display:block;border-radius:50%}
 .ttl b{font-size:18px;font-weight:600}.ttl em{padding:3px 6px 2px;border-radius:6px;background:var(--track);font:600 11px/1.2 "DM Sans",sans-serif}
-.mark{width:32px;height:32px;stroke:none}.ttl:hover .mark{transform:scale(1.12)}
-nav{display:flex;gap:2px;app-region:no-drag;-webkit-app-region:no-drag}
-nav .q{opacity:0}header:hover .q,nav:focus-within .q,nav .q[aria-pressed=true]{opacity:1}
+.mark{width:32px;height:32px;stroke:none}.home:hover .mark{transform:scale(1.12)}
+nav{display:flex;gap:2px}
+nav .q{opacity:.55}nav .q:hover,nav .q:focus-visible,nav .q[aria-pressed=true]{opacity:1}
 nav button{width:28px;height:28px;min-height:0;padding:0;display:grid;place-items:center;border:0;border-radius:50%;background:none}
 nav #bClose:hover{background:#e11d48;color:#fff}
 nav button[aria-pressed=true]{background:var(--go);color:var(--on)}
-#tabs{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0 22px}
+#tabs{display:flex;flex-wrap:wrap;gap:8px;margin:0 -20px;padding:16px 20px 22px}
 #tabs button{position:relative;display:flex;align-items:center;justify-content:center;gap:7px;min-width:36px;min-height:36px;padding:0 9px;border-radius:999px;font-size:14px}#tabs button[aria-selected=true]{padding:0 15px 0 12px}
 #tabs button[aria-selected=true]{background:var(--ink);color:var(--on);border-color:var(--ink)}
 #tabs i{position:absolute;top:-1px;right:-1px;width:10px;height:10px;border-radius:50%;background:var(--line);border:2px solid var(--solid)}#tabs [aria-selected=true] i{right:3px}
@@ -82,3 +88,5 @@ i.pulse{animation:pulse 2.8s ease-in-out infinite}.hero.pulse svg g{animation:pu
 .card,#pop{border-radius:14px}
 #tabs i,.dot,.ses>i,.ses.on>i{border-radius:0;clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%)}
 #tabs i{width:12px;height:12px;border:0;top:-3px;right:-3px}#tabs [aria-selected=true] i{right:2px}.dot{width:12px;height:12px}.ses>i{width:10px;height:10px}
+.f.col{grid-template-columns:1fr}.f.col select{width:100%}
+.view-t+.hint{margin:-4px 0 14px}

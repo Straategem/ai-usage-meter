@@ -6,8 +6,9 @@ const os = require('os');
 const { SERVICES, signIn, sane } = require('./limits');
 const updater = require('./updater');
 const { readUsage } = require('./usage');
-const { pinToDesktop, keepBehind } = require('./desktop-pin');
+const { pinToDesktop, keepBehind, dragAtOnce } = require('./desktop-pin');
 const { glass } = require('./glass');
+const files = require('./files');
 
 // The folder keeps the name it had before 1.8: it holds what Windows needs to unlock the saved API keys.
 const DATA = 'Wedgetail AI usage tracker';
@@ -42,18 +43,38 @@ const handle = (channel, f) => ipcMain.handle(channel, (e, ...a) => {
 // from the tray, and drops back once another window is in use, unless it is set to float on top.
 const WIDTH = 420;
 const viewFile = () => path.join(app.getPath('userData'), 'widget.json');
-const saveView = () => fs.writeFile(viewFile(), JSON.stringify(view)).catch(e => console.error(e));
+const saveView = () => files.write(viewFile(), JSON.stringify(view)).catch(e => console.error(e));
 
-// The saved spot if it is still on a screen, otherwise the top right of the main one. Tall pages move up to fit.
+// The saved spot, moved fully onto the screen that holds most of it. If that screen is gone, the top right of
+// the main one. Tall pages move up to fit.
+const within = (v, low, high) => Math.max(low, Math.min(v, high));
 function spot(h) {
   const { x, y } = view;
-  const on = Number.isFinite(x) && Number.isFinite(y) && screen.getAllDisplays().map(d => d.workArea).find(a =>
-    x + WIDTH > a.x + 40 && x < a.x + a.width - 40 && y >= a.y - 10 && y < a.y + a.height - 40);
-  const a = on || screen.getPrimaryDisplay().workArea;
+  const over = d => { const a = d.workArea; return Math.max(0, Math.min(x + WIDTH, a.x + a.width) - Math.max(x, a.x)) * Math.max(0, Math.min(y + h, a.y + a.height) - Math.max(y, a.y)); };
+  const best = Number.isFinite(x) && Number.isFinite(y) ? screen.getAllDisplays().sort((p, q) => over(q) - over(p))[0] : null;
+  const on = best && over(best) > 0, a = (on ? best : screen.getPrimaryDisplay()).workArea;
   h = Math.min(h, a.height - 16);
-  const top = on ? y : a.y + 24;
-  return { x: on ? x : a.x + a.width - WIDTH - 24, y: Math.max(a.y, Math.min(top, a.y + a.height - h - 8)), width: WIDTH, height: h };
+  return { x: on ? within(x, a.x, a.x + a.width - WIDTH) : a.x + a.width - WIDTH - 24, y: within(on ? y : a.y + 24, a.y, a.y + a.height - h - 8), width: WIDTH, height: h };
 }
+
+// While it is being dragged nothing else may move or resize it: doing so pulled it back to where the drag began,
+// which showed as flashing. The page's latest height is kept and used once it is dropped.
+let dragging = false, tall = 420;
+function place() {
+  if (!win || dragging) return;
+  const b = spot(tall), now = win.getBounds();
+  // One pixel over is rounding on a scaled screen. One pixel short would bring up a scrollbar.
+  if (Object.keys(b).some(k => Math.abs(now[k] - b[k]) > 1) || now.height < b.height) win.setBounds(b);
+}
+function dragStart() { dragging = true; win?.webContents.send('dragging', true); }
+function dragEnd() {
+  if (!win) return;
+  const b = win.getBounds();
+  dragging = false; view.x = b.x; view.y = b.y; place();
+  const now = win.getBounds(); view.x = now.x; view.y = now.y; saveView();
+  win.webContents.send('dragging', false);
+}
+function toCorner() { delete view.x; delete view.y; place(); saveView(); showWindow(); }
 
 function createWindow() {
   const w = win = new BrowserWindow({
@@ -69,16 +90,18 @@ function createWindow() {
     if (view.on) { w.showInactive(); pinToDesktop(w); applyTop(); }
   });
   w.on('blur', () => setTimeout(settle, 120));
-  w.on('moved', () => { const b = w.getBounds(); view.x = b.x; view.y = b.y; saveView(); });
+  if (process.platform === 'win32') { // the start and end of a drag
+    w.hookWindowMessage(0x0231, dragStart); w.hookWindowMessage(0x0232, dragEnd); dragAtOnce(w);
+  } else { w.on('will-move', dragStart); w.on('moved', dragEnd); }
   w.on('close', e => { if (!quitting) { e.preventDefault(); hideWindow(); } });
   // Windows closes it with the desktop when Explorer restarts, so bring it back.
-  w.on('closed', () => { if (win === w) win = null; if (!quitting) setTimeout(() => { if (!win) createWindow(); }, 4000); });
+  w.on('closed', () => { if (win === w) win = null; dragging = false; if (!quitting) setTimeout(() => { if (!win) createWindow(); }, 4000); });
   w.on('system-context-menu', e => e.preventDefault());
   w.webContents.setWindowOpenHandler(({ url }) => { openLink(url); return { action: 'deny' }; });
   w.webContents.on('will-navigate', (e, url) => { e.preventDefault(); openLink(url); });
 }
 
-const settle = () => { if (win && win.isVisible() && !win.isFocused() && !view.top) keepBehind(win); };
+const settle = () => { if (win && !dragging && win.isVisible() && !win.isFocused() && !view.top) keepBehind(win); };
 function applyTop() { win?.setAlwaysOnTop(!!view.top, 'floating'); }
 function showWindow() {
   if (!win) return;
@@ -91,8 +114,7 @@ function hideWindow() {
 handle('refresh', () => win?.webContents.send('refresh'));
 handle('win:size', (_e, h) => {
   if (!win || !(h > 40 && h < 4000)) return;
-  const b = spot(Math.ceil(h)), now = win.getBounds();
-  if (now.height !== b.height || now.y !== b.y) win.setBounds(b);
+  tall = Math.ceil(h); place();
 });
 
 const THEMES = { system: 'Match Windows', light: 'Light', dark: 'Dark' };
@@ -152,6 +174,7 @@ function buildTrayMenu() {
     ...items,
     { type: 'separator' },
     { label: 'Show on the desktop', type: 'checkbox', checked: view.on, click: mi => (mi.checked ? showWindow() : hideWindow()) },
+    { label: 'Move to the top right corner', click: toCorner },
     { label: 'Colours', submenu: Object.entries(THEMES).map(([t, label]) => ({ label, type: 'radio', checked: view.theme === t, click: () => setTheme(t) })) },
     { label: 'Start with Windows', type: 'checkbox', checked: login,
       click: mi => setAutostart(mi.checked) },
@@ -169,10 +192,10 @@ function ensureTray() {
   tray.setContextMenu(buildTrayMenu());
 }
 
-// Two small settings files are all the page can read or write.
-const store = n => { if (!['config', 'log'].includes(n)) throw new Error('Not allowed'); return path.join(OWN, n + '.json'); };
-handle('store:get', async (_e, n) => { const f = store(n); try { return JSON.parse(await fs.readFile(f, 'utf8')); } catch { return null; } });
-handle('store:set', async (_e, n, o) => { const f = store(n); await fs.mkdir(OWN, { recursive: true }); await fs.writeFile(f, JSON.stringify(o, null, 1)); });
+// Three small files are all the page can read or write.
+const store = n => { if (!['config', 'log', 'history'].includes(n)) throw new Error('Not allowed'); return path.join(OWN, n + '.json'); };
+handle('store:get', async (_e, n) => files.readJSON(store(n)));
+handle('store:set', async (_e, n, o) => files.write(store(n), JSON.stringify(o, null, 1)));
 handle('key:has', () => keys.has());
 handle('key:set', (_e, k, v) => keys.set(k, v));
 handle('key:get-json', (_e, k, query) => keys.get(k, query));
@@ -229,6 +252,8 @@ handle('tray:set', (_e, opts) => {
   return true;
 });
 
+handle('startup:get', () => ({ on: app.getLoginItemSettings(LOGIN).openAtLogin, can: app.isPackaged }));
+handle('startup:set', async (_e, on) => { if (app.isPackaged) await setAutostart(!!on); tray?.setContextMenu(buildTrayMenu()); });
 handle('win:hide', hideWindow);
 handle('win:back', () => { if (view.top) setTop(false); win?.blur(); if (win) pinToDesktop(win); });
 function setTop(on) { view.top = !!on; saveView(); applyTop(); win?.webContents.send('top', view.top); }
@@ -242,10 +267,11 @@ app.whenReady().then(async () => {
   session.defaultSession.setPermissionRequestHandler((_w, _p, answer) => answer(false));
   session.defaultSession.setPermissionCheckHandler(() => false);
   session.defaultSession.webRequest.onBeforeRequest((d, go) => go({ cancel: !/^(file|data|devtools|blob):/.test(d.url) }));
+  Menu.setApplicationMenu(null); // the built-in one has shortcuts that reload the page or open developer tools
   await moveOldSettings();
   await keys.move().catch(e => console.error(e));
   await ensureAutostart();
-  try { view = { ...view, ...JSON.parse(await fs.readFile(viewFile(), 'utf8')) }; } catch { /* first run */ }
+  view = { ...view, ...await files.readJSON(viewFile()).catch(() => null) };
   if (!Object.hasOwn(THEMES, view.theme)) view.theme = 'system';
   nativeTheme.themeSource = view.theme;
   createWindow();
@@ -255,7 +281,7 @@ app.whenReady().then(async () => {
   updater.start(onUpdate, () => view.updates !== false);
   watchSessions(); setInterval(watchSessions, 2000);
   for (const ev of ['resume', 'unlock-screen']) powerMonitor.on(ev, () => win?.webContents.send('refresh'));
-  const refit = () => { if (win) { win.setBounds(spot(win.getBounds().height)); settle(); } };
+  const refit = () => { place(); settle(); };
   for (const ev of ['display-added', 'display-removed', 'display-metrics-changed']) screen.on(ev, refit);
 });
 app.on('window-all-closed', () => { /* keep running in the tray */ });
