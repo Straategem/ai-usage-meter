@@ -30,3 +30,6 @@ config.json
 # Written by the daily check
 ai-usage-desktop/checks/result.md
 .wrangler/
+
+# The website has its own private repo
+/website/
