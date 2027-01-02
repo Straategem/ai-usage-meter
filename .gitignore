@@ -17,7 +17,6 @@ smoke/
 restyle.py
 restyle.mjs
 port.mjs
-ai-usage/demo.html
 
 # Never commit secrets
 .env

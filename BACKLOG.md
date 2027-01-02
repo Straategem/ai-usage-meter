@@ -1,7 +1,8 @@
 # Backlog
 Working list. Newest state first; nothing here is a promise.
 
-## Done in 0.9.5
+## Done in 0.5
+- Version numbers start again at 0.5, shown in the title; earlier test versions were withdrawn
 - Security review by two separate AI reviewers and the fixes that came from it
 - Updates must be signed by the project's own key, and are checked again just before they are installed
 - Installs only for the person installing it; never asks for administrator rights
@@ -11,8 +12,6 @@ Working list. Newest state first; nothing here is a promise.
 - Links in the Claude log folder are not followed
 - The daily check no longer posts anything a tool wrote; its building blocks are pinned to exact versions
 - Support and Report a bug links
-
-## Done in 0.9.4
 - Drag bar at the top; the whole header, tab gaps and footer drag the window
 - Quick flicks now grab the window every time (Windows used to lose them if the mouse left the bar within about 50 ms)
 - No more flashing while dragging (a refresh pulled the window back to its old spot)

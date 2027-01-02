@@ -16,7 +16,7 @@ header{position:relative;display:flex;align-items:center;gap:8px;margin:-18px -2
 #grip{position:absolute;top:9px;left:50%;width:72px;height:6px;margin-left:-36px;border-radius:3px;background:var(--mut);opacity:.5}
 .dragging #grip{background:var(--ok);opacity:1}
 .ttl{display:flex;align-items:center;gap:9px;margin-right:auto}.home{flex:none;display:block;border-radius:50%}
-.ttl b{font-size:18px;font-weight:600}.ttl em{padding:3px 6px 2px;border-radius:6px;background:var(--track);font:600 11px/1.2 "DM Sans",sans-serif}
+.ttl b{font-size:18px;font-weight:600}.ttl em{white-space:nowrap;padding:3px 6px 2px;border-radius:6px;background:var(--track);font:600 11px/1.2 "DM Sans",sans-serif}
 .mark{width:32px;height:32px;stroke:none}.home:hover .mark{transform:scale(1.12)}
 nav{display:flex;gap:2px}
 nav .q{opacity:.55}nav .q:hover,nav .q:focus-visible,nav .q[aria-pressed=true]{opacity:1}
@@ -56,8 +56,8 @@ input[type=number]{width:84px}input[type=password]{width:100%}
 .mut{color:var(--mut);font-size:13px}button:disabled{opacity:.5;cursor:default}
 #up{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px;padding:7px 8px 7px 12px;border-radius:12px;background:var(--panel);border:1px solid var(--line);font-weight:600}
 .view-t{font-size:22px;font-weight:600;margin:0 0 12px}
-footer{display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px;margin-top:20px;font-size:13px;color:var(--mut)}#upd{margin-left:auto}#links{display:flex;gap:20px;width:100%}#by,#give,#upd{white-space:nowrap}
-#by{white-space:nowrap}#note:empty,#note:not(:empty)+#by{display:none}
+footer{display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px;margin-top:20px;font-size:13px;color:var(--mut)}#upd{margin-left:auto}#links{display:flex;gap:20px}#links a,#upd{white-space:nowrap}
+#note{width:100%}#note:empty{display:none}
 .b i.pulse{min-width:4px}
 @keyframes pulse{50%{opacity:.55}}
 @media(prefers-reduced-motion:no-preference){.b i{transition:width .5s ease}.plot i{transition:transform .2s cubic-bezier(.2,.9,.3,1.4),opacity .2s}

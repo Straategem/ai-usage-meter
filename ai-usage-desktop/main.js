@@ -20,6 +20,8 @@ if (!app.requestSingleInstanceLock()) { app.quit(); return; }
 app.setAppUserModelId('local.aiusage.meter'); // Windows needs this for notifications
 
 const NAME = 'Wedgetail AI';
+const VERSION = require('./package.json').version.replace(/\.0$/, ''); // 0.5.0 is shown as 0.5
+const TITLE = `${NAME} BETA ${VERSION}`;
 const HOME = os.homedir();
 const OWN = path.join(HOME, '.ai-usage-widget'); // settings
 const keys = require('./keys')(OWN);
@@ -33,7 +35,7 @@ let view = { on: true, top: false, theme: 'system', updates: true };
 let win = null, tray = null, quitting = false, lastTray = null;
 
 // The page may only call these, only from the app's own window, and only opens links to these sites.
-const LINKS = ['claude.ai', 'chatgpt.com', 'openrouter.ai', 'console.anthropic.com', 'platform.openai.com', 'platform.claude.com', 'aistudio.google.com', 'console.cloud.google.com', 'github.com', 'straategem.com', 'wedgetailai.app', 'ko-fi.com'];
+const LINKS = ['claude.ai', 'chatgpt.com', 'openrouter.ai', 'console.anthropic.com', 'platform.openai.com', 'platform.claude.com', 'aistudio.google.com', 'console.cloud.google.com', 'github.com', 'wedgetailai.app', 'ko-fi.com'];
 const HERE = pathToFileURL(__dirname + path.sep).href;
 const ownFile = url => /^data:/.test(url) || (!app.isPackaged && /^devtools:/.test(url)) || new URL(url).href.toLowerCase().startsWith(HERE.toLowerCase());
 function openLink(url) { try { const u = new URL(url); if (u.protocol === 'https:' && LINKS.includes(u.hostname)) shell.openExternal(u.href); } catch { /* not a link */ } }
@@ -83,7 +85,7 @@ function toCorner() { delete view.x; delete view.y; place(); saveView(); showWin
 function createWindow() {
   const w = win = new BrowserWindow({
     ...spot(420), show: false, frame: false, transparent: true, hasShadow: true, resizable: false, minimizable: false,
-    maximizable: false, fullscreenable: false, skipTaskbar: true, title: NAME, icon: ICON,
+    maximizable: false, fullscreenable: false, skipTaskbar: true, title: TITLE, icon: ICON,
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, webviewTag: false, spellcheck: false, devTools: !app.isPackaged },
   });
   glass(w);
@@ -163,7 +165,7 @@ function onUpdate(s) {
   if (s.status === 'ready' && updateSaid !== s.version) { updateSaid = s.version; notify(`Version ${s.version} is ready. Open Wedgetail AI and press Restart to update.`); }
 }
 function installUpdate(reopen = true) { quitting = true; const going = updater.install(reopen); if (!going) quitting = false; return going; }
-handle('update:get', () => ({ ...updater.state(), auto: view.updates !== false, current: app.getVersion() }));
+handle('update:get', () => ({ ...updater.state(), auto: view.updates !== false, current: VERSION }));
 handle('update:check', () => updater.check());
 handle('update:install', () => { if (updater.state().status === 'ready') installUpdate(); });
 handle('update:auto', (_e, on) => { view.updates = !!on; saveView(); if (on) updater.check(); });
@@ -182,7 +184,7 @@ function buildTrayMenu() {
     { label: 'Colours', submenu: Object.entries(THEMES).map(([t, label]) => ({ label, type: 'radio', checked: view.theme === t, click: () => setTheme(t) })) },
     { label: 'Start with Windows', type: 'checkbox', checked: login,
       click: mi => setAutostart(mi.checked) },
-    { label: 'Version ' + app.getVersion(), enabled: false },
+    { label: TITLE, enabled: false },
     ...(updater.state().status === 'ready' ? [{ label: `Restart to update to ${updater.state().version}`, click: () => installUpdate() }] : []),
     { label: 'Quit', click: () => { if (view.updates === false || !installUpdate(false)) { quitting = true; app.quit(); } } },
   ]);
@@ -191,7 +193,7 @@ function buildTrayMenu() {
 function ensureTray() {
   if (tray) return;
   tray = new Tray(nativeImage.createFromPath(ICON).resize({ width: 16, height: 16 }));
-  tray.setToolTip(NAME);
+  tray.setToolTip(TITLE);
   tray.on('click', showWindow);
   tray.setContextMenu(buildTrayMenu());
 }

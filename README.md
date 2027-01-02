@@ -1,4 +1,4 @@
-# Wedgetail AI (beta)
+# Wedgetail AI BETA 0.5
 
 **See how much of your AI limits you have left, without giving anyone your data.**
 
@@ -103,11 +103,11 @@ Plan limits are read by running each AI company's own tool. Those tools handle t
 
 **How it is locked down:** the window is sandboxed and cannot use the network at all; it can only ask for a short list of named things; links open only on known sites; and what it accepts from other tools and websites is limited in size and checked.
 
-**Updates must be signed.** From 0.9.5, the app only installs an update signed with the project's own key, which is kept off GitHub. The signature covers the version and the installer's fingerprint, and the file is checked again just before it runs, so a break-in at GitHub would not be enough to send you a fake one. This is separate from Windows code signing, which the installer does not have yet: that is why SmartScreen warns you when you install it by hand.
+**Updates must be signed.** The app only installs an update signed with the project's own key, which is kept off GitHub. The signature covers the version and the installer's fingerprint, and the file is checked again just before it runs, so a break-in at GitHub would not be enough to send you a fake one. This is separate from Windows code signing, which the installer does not have yet: that is why SmartScreen warns you when you install it by hand.
 
 **It only installs for you**, in your own programs folder, and never needs administrator rights.
 
-**How it is checked:** [security tests](ai-usage-desktop/checks/security.test.js) run with every change to the readers. Version 0.9.5 followed a review of the code by two AI reviewers working separately. That is not the same as a professional audit, and no app can promise to be unbreakable.
+**How it is checked:** [security tests](ai-usage-desktop/checks/security.test.js) run with every change to the readers. The code was also reviewed by two AI reviewers working separately. That is not the same as a professional audit, and no app can promise to be unbreakable.
 
 Found a weakness? See [SECURITY.md](SECURITY.md).
 
@@ -151,7 +151,6 @@ ai-usage-desktop/   Electron app
   app.js, app.css   the page: tabs, add/remove, settings
   logos.js          company logos
   glass.js, glass.css, desktop-pin.js   frosted glass and staying behind other windows
-ai-usage/           An earlier version as a single web page for Claude artifacts
 ```
 
 ## Suggestions and contributions
@@ -168,7 +167,7 @@ For support, look through the [issues](../../issues) or [ask a question](../../i
 
 ## Who made this
 
-Made with love by [Straategem](https://straategem.com). Website: [WedgetailAI.app](https://wedgetailai.app).
+Website: [WedgetailAI.app](https://wedgetailai.app).
 
 ## License
 

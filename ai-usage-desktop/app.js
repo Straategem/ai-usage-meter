@@ -531,4 +531,5 @@ try { view = localStorage.getItem('tab') || ''; } catch { /* start on the first 
 if (view === 'set' || view === '+') view = '';
 render(); refresh();
 setInterval(refresh, 60e3);
+W.update().then(u => { $('ver').textContent = 'BETA ' + u.current; document.title = 'Wedgetail AI BETA ' + u.current; }).catch(() => {});
 setInterval(() => { if (lastAt && !busy) $('upd').textContent = 'Updated ' + ago(lastAt); }, 30e3);
